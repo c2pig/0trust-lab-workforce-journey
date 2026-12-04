@@ -139,6 +139,13 @@ export async function onRequest(context: {
       redaction_applied: authRedaction.changed
     };
 
+    console.error('[middleware] unhandled error:', {
+      trace_id: traceInfo.traceId,
+      method: context.request.method,
+      path: url.pathname,
+      error: errorMessage
+    });
+
     scheduleOtlpExport(
       context,
       errorTelemetry,
@@ -150,6 +157,7 @@ export async function onRequest(context: {
     return new Response(
       JSON.stringify({
         error: 'INTERNAL_EDGE_ERROR',
+        message: errorMessage,
         trace_id: traceInfo.traceId
       }),
       {

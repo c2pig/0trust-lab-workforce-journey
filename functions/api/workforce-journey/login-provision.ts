@@ -167,16 +167,29 @@ export async function onRequestPost(context: {
   const nowSec = Math.floor(Date.now() / 1000);
   const sessionJti = `sess_${crypto.randomUUID().slice(0, 12)}`;
 
-  const provisionResult = await idp.provisionUser({
-    sessionId,
-    personaId: persona.id,
-    email: persona.email,
-    displayName: persona.name,
-    department: persona.department,
-    roles: requestedRoles,
-    sessionJti,
-    entraOid
-  });
+  let provisionResult;
+  try {
+    provisionResult = await idp.provisionUser({
+      sessionId,
+      personaId: persona.id,
+      email: persona.email,
+      displayName: persona.name,
+      department: persona.department,
+      roles: requestedRoles,
+      sessionJti,
+      entraOid
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error('[login-provision] provisionUser failed:', msg);
+    return jsonResponse(
+      {
+        error: 'DIRECTORY_PROVISION_FAILED',
+        message: `Directory/KV provisioning failed: ${msg}`
+      },
+      500
+    );
+  }
 
   // 3. WebCrypto Session JWT Minting (HMAC-SHA256, exp: +1h)
   const payload: WorkforceJourneyJwtPayload = {
@@ -194,33 +207,48 @@ export async function onRequestPost(context: {
     exp: nowSec + 3600
   };
 
-  const signed = await signWorkforceJourneyJwt(
-    payload,
-    context.env.LAB1_JWT_SECRET,
-    context.env.ENVIRONMENT
-  );
+  let signed;
+  let approverSigned;
+  try {
+    signed = await signWorkforceJourneyJwt(
+      payload,
+      context.env.LAB1_JWT_SECRET,
+      context.env.ENVIRONMENT
+    );
 
-  // Mint Seat 2 Approver JWT (Marcus Chen, Audit Approver) without overwriting requester SCIM record
-  const approverPersona = PERSONAS['marcus-chen'];
-  const approverPayload: WorkforceJourneyJwtPayload = {
-    iss: idp.mode === 'entra-external-id' ? 'https://ciam.0trust.dev' : 'https://iam.0trust.dev',
-    sub: approverPersona.id,
-    email: approverPersona.email,
-    name: approverPersona.name,
-    department: approverPersona.department,
-    roles: ['Audit Approver'],
-    scope: 'pam:approve',
-    token_type: 'session',
-    jti: `apprv_${crypto.randomUUID().slice(0, 12)}`,
-    sid: sessionId,
-    iat: nowSec,
-    exp: nowSec + 3600
-  };
-  const approverSigned = await signWorkforceJourneyJwt(
-    approverPayload,
-    context.env.LAB1_JWT_SECRET,
-    context.env.ENVIRONMENT
-  );
+    // Mint Seat 2 Approver JWT (Marcus Chen, Audit Approver) without overwriting requester SCIM record
+    const approverPersona = PERSONAS['marcus-chen'];
+    const approverPayload: WorkforceJourneyJwtPayload = {
+      iss: idp.mode === 'entra-external-id' ? 'https://ciam.0trust.dev' : 'https://iam.0trust.dev',
+      sub: approverPersona.id,
+      email: approverPersona.email,
+      name: approverPersona.name,
+      department: approverPersona.department,
+      roles: ['Audit Approver'],
+      scope: 'pam:approve',
+      token_type: 'session',
+      jti: `apprv_${crypto.randomUUID().slice(0, 12)}`,
+      sid: sessionId,
+      iat: nowSec,
+      exp: nowSec + 3600
+    };
+    approverSigned = await signWorkforceJourneyJwt(
+      approverPayload,
+      context.env.LAB1_JWT_SECRET,
+      context.env.ENVIRONMENT
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error('[login-provision] JWT signing failed:', msg);
+    const isSecretError = msg.includes('LAB1_JWT_SECRET');
+    return jsonResponse(
+      {
+        error: isSecretError ? 'JWT_SECRET_NOT_CONFIGURED' : 'JWT_SIGNING_FAILED',
+        message: msg
+      },
+      500
+    );
+  }
 
   return jsonResponse({
     status: 'PROVISIONED',
