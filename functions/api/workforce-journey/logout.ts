@@ -147,6 +147,7 @@ export async function onRequestPost(context: {
       caep_event: caepEvent,
       scim_record: scimRecord,
       idp_mode: idp.mode,
+      execution_mode: revokeResult.execution_mode,
       storage: revokeResult.storage,
       external_sync: revokeResult.external_sync,
       graph_request_id: revokeResult.graph_request_id

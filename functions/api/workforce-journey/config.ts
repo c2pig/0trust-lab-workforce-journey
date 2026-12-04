@@ -5,7 +5,11 @@ export async function onRequestGet(context: { env: WorkforceJourneyEnv }): Promi
     JSON.stringify({
       sandbox_available: true,
       entra_external_id_configured: isEntraExternalConfigured(context.env),
-      pam_api_configured: Boolean(context.env.PAM_API_URL),
+      pam_api_configured: true,
+      pam_mode: context.env.PAM_API_URL ? 'external-override' : 'in-repo',
+      execution_mode: isEntraExternalConfigured(context.env)
+        ? 'entra-external-id'
+        : 'sandbox-fallback',
       privileged_group_configured: Boolean(context.env.PRIVILEGED_GROUP_ID)
     }),
     {

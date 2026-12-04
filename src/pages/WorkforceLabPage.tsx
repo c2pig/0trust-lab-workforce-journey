@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, Compass, Mail, RefreshCw, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Compass, LayoutGrid, Mail, RefreshCw, RotateCcw } from 'lucide-react';
 import { RoleSwitcherBar } from '../components/RoleSwitcherBar';
 import { XRayTelemetryDrawer } from '../components/XRayTelemetryDrawer';
 import { FinCoreErpSeat } from '../components/workforce/FinCoreErpSeat';
@@ -9,9 +9,10 @@ import { formatCountdown, useWorkforceLab } from '../hooks/useWorkforceLab';
 
 export interface WorkforceLabPageProps {
   onBackHome: () => void;
+  onOpenLabFlow?: () => void;
 }
 
-export const WorkforceLabPage: React.FC<WorkforceLabPageProps> = ({ onBackHome }) => {
+export const WorkforceLabPage: React.FC<WorkforceLabPageProps> = ({ onBackHome, onOpenLabFlow }) => {
   const lab = useWorkforceLab();
 
   return (
@@ -133,6 +134,17 @@ export const WorkforceLabPage: React.FC<WorkforceLabPageProps> = ({ onBackHome }
             />
 
             <div id="tour-lab-controls" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              {onOpenLabFlow && (
+                <button
+                  type="button"
+                  onClick={onOpenLabFlow}
+                  className="btn btn-sm"
+                  title="Open Lab Brief (Scenarios, Objective & Architecture)"
+                >
+                  <LayoutGrid size={13} />
+                  <span>Lab Brief</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={lab.startLabTour}
@@ -291,6 +303,18 @@ export const WorkforceLabPage: React.FC<WorkforceLabPageProps> = ({ onBackHome }
         jitClaims={lab.jitClaims}
         scimRecord={lab.scimRecord}
         caepEvent={lab.logoutResult?.caep_event || null}
+        decodedProofSections={[
+          {
+            id: 'pam-entra-graph',
+            label: 'PAM / Entra / Graph Telemetry',
+            payload: {
+              execution_mode: lab.executionMode,
+              pam_api_status: lab.pamApiStatus || 'in-repo-pam:idle',
+              graph_request_id: lab.graphRequestId || null,
+              pam_request: lab.pamRequest || { status: 'IDLE', info: 'No PAM request submitted yet' }
+            }
+          }
+        ]}
         onClear={lab.clearSpans}
       />
     </div>

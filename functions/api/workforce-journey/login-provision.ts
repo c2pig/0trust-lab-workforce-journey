@@ -234,6 +234,7 @@ export async function onRequestPost(context: {
     },
     scim_record: provisionResult.scim_record,
     idp_mode: idp.mode,
+    execution_mode: provisionResult.execution_mode,
     storage: provisionResult.storage,
     external_sync: provisionResult.external_sync,
     graph_request_id: provisionResult.graph_request_id

@@ -3,6 +3,8 @@ import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import {
   ObservabilitySpan,
+  PamAccessRequestRecord,
+  PamExecutionMode,
   WorkforceJourneyDecodedJwt,
   WorkforceJourneyJitDecisionData,
   WorkforceJourneyJitRequestRecord,
@@ -80,6 +82,10 @@ export function useWorkforceLab() {
   const [jitClaims, setJitClaims] = useState<WorkforceJourneyDecodedJwt | null>(null);
   const [jitRemainingSec, setJitRemainingSec] = useState<number>(0);
   const [scimRecord, setScimRecord] = useState<WorkforceJourneyScimRecord | null>(null);
+  const [executionMode, setExecutionMode] = useState<PamExecutionMode>('sandbox-fallback');
+  const [pamRequest, setPamRequest] = useState<PamAccessRequestRecord | null>(null);
+  const [graphRequestId, setGraphRequestId] = useState<string | null>(null);
+  const [pamApiStatus, setPamApiStatus] = useState<string | null>(null);
 
   // Seat 1 — Maya Lin (FinCore Treasury ERP)
   const [erpLoading, setErpLoading] = useState<boolean>(false);
@@ -261,6 +267,8 @@ export function useWorkforceLab() {
       setApproverJwt(res.data.approver_jwt || '');
       setSessionClaims(res.data.decoded_claims || null);
       if (res.data.scim_record) setScimRecord(res.data.scim_record);
+      if (res.data.execution_mode) setExecutionMode(res.data.execution_mode);
+      if (res.data.graph_request_id) setGraphRequestId(res.data.graph_request_id);
 
       setMonitorRows([
         {
@@ -316,6 +324,10 @@ export function useWorkforceLab() {
     setJitClaims(null);
     setJitRemainingSec(0);
     setScimRecord(null);
+    setExecutionMode('sandbox-fallback');
+    setPamRequest(null);
+    setGraphRequestId(null);
+    setPamApiStatus(null);
 
     setErpLoading(false);
     setErpExportResult(null);
@@ -417,6 +429,9 @@ export function useWorkforceLab() {
     if (!res.ok || !data.request) return;
 
     setPendingRequest(data.request);
+    if (data.execution_mode) setExecutionMode(data.execution_mode);
+    if (data.pam_request) setPamRequest(data.pam_request);
+    setPamApiStatus(data.pam_request ? `in-repo-pam:${data.pam_request.status}` : 'in-repo-pam:pending');
     appendMonitorRow({
       user: data.request.requester.email,
       activity: 'JIT Request Submitted',
@@ -458,8 +473,14 @@ export function useWorkforceLab() {
     const data: WorkforceJourneyJitDecisionData = res.data;
     if (!res.ok) return;
 
+    if (data.execution_mode) setExecutionMode(data.execution_mode);
+    if (data.pam_request) setPamRequest(data.pam_request);
+    if (data.graph_request_id) setGraphRequestId(data.graph_request_id);
+    if (data.pam_api_status) setPamApiStatus(data.pam_api_status);
+
     if (decision === 'deny') {
       setPendingRequest(null);
+      setPamApiStatus('in-repo-pam:denied');
       return;
     }
 
@@ -512,6 +533,10 @@ export function useWorkforceLab() {
     if (!res.ok) return;
 
     setLogoutResult(res.data);
+    if (res.data.execution_mode) setExecutionMode(res.data.execution_mode);
+    if (res.data.graph_request_id) setGraphRequestId(res.data.graph_request_id);
+    setPamRequest((prev) => (prev ? { ...prev, status: 'revoked', graphMemberAdded: false } : prev));
+    setPamApiStatus('in-repo-pam:revoked');
     if (res.data.scim_record) {
       setScimRecord(res.data.scim_record);
     } else if (scimRecord) {
@@ -604,6 +629,10 @@ export function useWorkforceLab() {
     jitClaims,
     jitRemainingSec,
     scimRecord,
+    executionMode,
+    pamRequest,
+    graphRequestId,
+    pamApiStatus,
     erpLoading,
     erpExportResult,
     show403Modal,

@@ -56,7 +56,7 @@ variable "environment" {
 
 variable "enable_entra_ciam" {
   type        = bool
-  default     = false
+  default     = true
   description = "Whether to provision a dedicated Entra External ID CIAM app via managed-infrastructure."
 }
 
@@ -75,7 +75,7 @@ variable "entra_ext_tenant_subdomain" {
 variable "pam_api_url" {
   type        = string
   default     = ""
-  description = "Optional iam-demo PAM API base URL for external JIT sync."
+  description = "Optional legacy external PAM API base URL override (Lab 1 includes a vendored in-repo PAM API by default)."
 }
 
 variable "otlp_endpoint" {

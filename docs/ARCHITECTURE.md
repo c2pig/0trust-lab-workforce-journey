@@ -22,22 +22,26 @@ flowchart LR
 ## Components & Boundaries
 
 ### 1. Standalone Frontend (`src/`)
-- **Entry & Shell**: [`src/main.tsx`](../src/main.tsx) → [`src/App.tsx`](../src/App.tsx) mounts [`WorkforceLabPage`](../src/pages/WorkforceLabPage.tsx) (thin ~235-line orchestrator backed by [`useWorkforceLab`](../src/hooks/useWorkforceLab.ts)) with an `onBackHome` link returning to `0trust.dev` (`http://localhost:5173/` in local dev, `https://0trust.dev/` in production) and an interactive [`driver.js`](https://driverjs.com/) orientation tour overlay (`Lab Tour`).
+- **Entry & Shell**: [`src/main.tsx`](../src/main.tsx) → [`src/App.tsx`](../src/App.tsx) mounts [`WorkforceLabPage`](../src/pages/WorkforceLabPage.tsx) (backed by [`useWorkforceLab`](../src/hooks/useWorkforceLab.ts)) with an `onBackHome` link returning to `0trust.dev` (`http://localhost:5173/` in local dev, `https://0trust.dev/` in production), a unified 3-tab [`LabBriefModal`](../src/components/workforce/LabBriefModal.tsx) (`1. Scenarios`, `2. Objective`, `3. Architecture` triggered from the header or `LabLeaseGuard` landing footer), and an interactive [`driver.js`](https://driverjs.com/) orientation tour overlay (`Lab Tour`).
 - **Dropdown Role Switcher** ([`RoleSwitcherBar`](../src/components/RoleSwitcherBar.tsx) with `variant="dropdown"`): Compact AppShell dropdown with per-seat `avatarColor` and notification indicators switching between modularized role workspace components under `src/components/workforce/`:
   1. **Maya Lin** (`Finance Controller`) — [`FinCoreErpSeat.tsx`](../src/components/workforce/FinCoreErpSeat.tsx) (FinCore Treasury ERP settlement batch table, HTTP 403 Standing Privilege modal, 15m JIT request modal)
   2. **Marcus Chen** (`Finance Manager`) — [`AccessGuardPamSeat.tsx`](../src/components/workforce/AccessGuardPamSeat.tsx) (AccessGuard PAM Approval Desk & active approvals)
   3. **Priya Nair** (`Security Ops`) — [`IdentityThreatMonitorSeat.tsx`](../src/components/workforce/IdentityThreatMonitorSeat.tsx) (JIT & Session Activity Monitor table & CAEP Universal Logout trigger)
-- **X-Ray Telemetry Drawer** ([`XRayTelemetryDrawer`](../src/components/XRayTelemetryDrawer.tsx)): Sticky-bottom drawer displaying live W3C `traceparent` spans, decoded JWT headers/claims, and SCIM 2.0 record state.
+- **X-Ray Telemetry Drawer** ([`XRayTelemetryDrawer`](../src/components/XRayTelemetryDrawer.tsx)): Sticky-bottom drawer displaying live W3C `traceparent` spans, decoded JWT headers/claims, SCIM 2.0 record state, CAEP revocation events, and a `PAM / Entra / Graph Telemetry` proof section (`execution_mode`, `pam_api_status`, `graph_request_id`, `pam_request`).
 - **Client Engine** ([`workforceJourneyClient.ts`](../src/engine/workforceJourneyClient.ts)): Calls same-origin `/api/workforce-journey/*` (routed to GCP Cloud Run in production and proxied to local Hono `:8080` in `npm run dev`).
 
 ### 2. Cloud Run Backend Adapter (`server/`) & Handlers (`functions/api/`)
-- **Shared Runtime (`server/runtime.ts`, `server/app.ts`, `server/index.ts`)**: `server/runtime.ts`, `server/kvAdapter.ts`, `server/origin.ts`, `server/index.ts`, and the canonical multi-stage `Dockerfile` (`node:22-alpine`, `COPY src ./src` in builder, non-root `USER node`, port `8080`) are synced from `c2pig/0trust.dev/templates/lab-runtime/`. `server/app.ts` is a thin wrapper calling `createBaseLabApp` (re-exporting `verifyRouterSecret`), binding lab-specific `extraEnv` (`LAB1_JWT_SECRET`, `ENTRA_EXT_*`, `PRIVILEGED_GROUP_ID`, `PAM_API_*`), and registering the `/api/workforce-journey/*` routes.
+- **Shared Runtime (`server/runtime.ts`, `server/app.ts`, `server/index.ts`)**: `server/runtime.ts`, `server/kvAdapter.ts`, `server/origin.ts`, `server/index.ts`, and the canonical multi-stage `Dockerfile` (`node:22-alpine`, `COPY src ./src` in builder, non-root `USER node`, port `8080`) are synced from `c2pig/0trust.dev/templates/lab-runtime/`. `server/app.ts` is a thin wrapper calling `createBaseLabApp` (re-exporting `verifyRouterSecret`), binding lab-specific `extraEnv` (`LAB1_JWT_SECRET`, `ENTRA_EXT_*`, `PRIVILEGED_GROUP_ID`, `CRON_SECRET`, `MAX_ACTIVATION_MINUTES`, optional `PAM_API_*`), and registering both `/api/workforce-journey/*` and vendored `/api/workforce-journey/pam/*` (`/api/pam/*`) routes.
   - `GET /healthz`: Returns `200 { ok: true, lab: "workforce-journey" }` (exempt from router secret for Cloud Run startup/liveness probes; touches no secrets or Firestore).
   - **Fail-Closed Origin Auth**: Constant-time `crypto.timingSafeEqual` verification of `X-Lab-Router-Secret` on all `/api/*` routes; returns `403 FORBIDDEN_DIRECT_ORIGIN` if missing/invalid or if `LAB_ROUTER_SECRET` is unset in `ENVIRONMENT=production`.
+- **Vendored In-Repo PAM Engine (`functions/api/pam/`)**:
+  - `policy.ts`, `store.ts`, `graph-membership.ts`, `service.ts`, and `routes.ts` make Lab 1 100% self-contained with zero dependency on `c2pig/iam-demo`.
+  - `jit-submit.ts`, `jit-decision.ts`, `request-jit.ts`, `logout.ts`, and `idpAdapter.ts` execute PAM request creation, approval, denial, expiry, and revocation directly against the in-repo PAM service by default (retaining `PAM_API_URL` only as an optional override).
+  - `graph-membership.ts` executes Microsoft Graph v1.0 `/users`, `/groups/{id}/members/$ref`, and `/users/{id}/revokeSignInSessions` when Entra CIAM secrets are configured (`execution_mode: "entra-external-id"`), and falls back gracefully to `"sandbox-fallback"` when secrets are absent.
 - **Public Origin Reconstruction (`server/origin.ts`)**: Reconstructs `https://lab.0trust.dev` (or local `localhost:*`) from allowlisted `X-Forwarded-Host` and `X-Forwarded-Proto` headers for `entra/login.ts` and `entra/callback.ts` OAuth `redirect_uri` and post-auth redirects; rejects forged hosts and falls back to `new URL(req.url).origin`.
 - **Firestore KV Adapter (`server/kvAdapter.ts`)**: Implements `STATE_KV` (`get`, `put` with `expirationTtl`, `delete`) over GCP Firestore Native collection `kv_state` with document IDs `${labSlug}:${encodeURIComponent(key)}` and **synchronous TTL enforcement on read** (`expireAt <= Date.now()` returns `null`). Automatically falls back to `MemoryKvAdapter` during local `npm run dev` when no GCP/Firestore credentials are present.
 - **Observability Middleware** ([`_middleware.ts`](../functions/api/_middleware.ts) + [`_telemetry.ts`](../functions/api/_telemetry.ts)): Shared OTLP/trace helpers propagate W3C `traceparent`, inject `_telemetry` and `X-Edge-Latency-Ms`, redact JWT signatures in `Authorization`, never log/export `X-Lab-Router-Secret` or `OTLP_AUTH_HEADER`, and export optional OTLP spans via non-blocking `waitUntil`.
-- **API Endpoints** (`functions/api/workforce-journey/`):
+- **API Endpoints** (`functions/api/workforce-journey/` & `functions/api/pam/`):
   - `GET /api/workforce-journey/config`
   - `POST /api/workforce-journey/login-provision`
   - `POST /api/workforce-journey/jit-submit`
@@ -48,17 +52,21 @@ flowchart LR
   - `GET /api/workforce-journey/entra/login`
   - `GET /api/workforce-journey/entra/callback` (validates PKCE `state` in `STATE_KV`, verifies `id_token` claims `iss`/`aud`/`exp`/`nonce`, stores `lab1:entra-oidc:<ticket>`, and sets `HttpOnly; SameSite=Lax` cookie `lab1_entra_ticket` before redirecting to `/workforce-journey?entra_auth=1` with no PII/tickets in the URL)
   - `GET /api/workforce-journey/entra/session` (resolves authenticated Entra External ID identity from `lab1_entra_ticket` `HttpOnly` cookie)
+  - `GET|POST /api/workforce-journey/pam/requests` & `/api/pam/requests`
+  - `POST /api/workforce-journey/pam/requests/:id/{approve,deny,revoke}` & `/api/pam/requests/:id/{approve,deny,revoke}`
+  - `GET /api/workforce-journey/pam/cron/expire` & `/api/pam/cron/expire`
 - **API Security Controls**:
   - `workforceJourneyCrypto.ts` fails closed in `ENVIRONMENT=production` if `LAB1_JWT_SECRET` is missing or `< 16` chars, and enforces `header.alg === 'HS256'` plus `payload.exp` expiration.
-  - `jit-decision.ts` requires a signed `Authorization: Bearer <approver_jwt>` with `Audit Approver` role and enforces self-approval prevention via verified `claims.email`.
-  - `logout.ts` requires a valid signed `Authorization: Bearer <jwt>` matching `sessionId`, verifies any body tokens, and clears `lab1_entra_ticket`.
-  - All 6 POST routes enforce a 64 KB JSON request body size cap (`413 PAYLOAD_TOO_LARGE`).
+  - `jit-decision.ts` and `/pam/requests/:id/approve` require a signed `Authorization: Bearer <approver_jwt>` with `Audit Approver` role and enforce self-approval prevention.
+  - `logout.ts` requires a valid signed `Authorization: Bearer <jwt>` matching `sessionId`, verifies any body tokens, revokes active PAM requests, and clears `lab1_entra_ticket`.
+  - All POST routes enforce a 64 KB JSON request body size cap (`413 PAYLOAD_TOO_LARGE`).
 
 ### 3. Firestore Native State (`kv_state`)
 - Document ID format: `workforce-journey:${encodeURIComponent(key)}` with fields `{ value, expireAt, updatedAt, labSlug }`.
 - Key prefixes:
   - `lab1:dir:<sessionId>` — SCIM 2.0 directory record & active `jti` list (`3600s` TTL)
   - `lab1:jit-req:<sessionId>:<requestId>` — Pending/decided JIT elevation requests (`3600s` TTL)
+  - `lab1:pam:<sessionId>` — Per-session vendored PAM request store with optimistic concurrency (`3600s` TTL)
   - `lab1:revoked:<sessionId>:<jti>` — CAEP Universal Logout revocation tombstones (`3600s` TTL)
   - `lab1:pkce:<state>` — Entra OIDC PKCE state (`600s` TTL)
   - `lab1:entra-oidc:<ticket>` — Verified Entra OIDC session ticket (`3600s` TTL)
@@ -69,7 +77,7 @@ flowchart LR
 - **Immutable Module Pinning & Remote Terraform State (`infra/terraform/main.tf`, `infra/terraform/backend.tf`)**: All `c2pig/managed-infrastructure` module references are pinned to immutable release tag `?ref=v1.0.0` (never floating `?ref=main`). Remote state is stored in GCS via `backend "gcs"` (`bucket = "0trust-dev-tfstate"`, `prefix = "labs/workforce-journey"`). Local `*.tfstate*` and `.terraform/` are gitignored; after one-time bucket provisioning (Uniform Bucket-Level Access, versioning enabled, `public_access_prevention = "enforced"`), operators migrate local state via `terraform init -migrate-state`.
 - **Cloudflare Pages (Static SPA)**: `managed-infrastructure//modules/cloudflare-pages-lab?ref=v1.0.0` (`enable_custom_domain = false`). `deploy.yml` `deploy-pages` job strips `functions/` and deploys `dist/` only.
 - **GCP Cloud Run API**: `managed-infrastructure//modules/cloud-run-lab?ref=v1.0.0` (`min_instance_count = 0`, `$0` idle cost, dedicated least-privilege runtime SA with per-secret `roles/secretmanager.secretAccessor` and `roles/datastore.user`). `deploy.yml` `deploy-cloudrun` job authenticates via GitHub Actions WIF OIDC, builds/pushes to Artifact Registry (`zerotrust-labs/workforce-journey:${GITHUB_SHA}`), and deploys to Cloud Run.
-- **Microsoft Entra External ID (Optional)**: `managed-infrastructure//modules/entra-external-ciam?ref=v1.0.0` provisions the CIAM app registration and 15-minute JIT privileged security group.
+- **Microsoft Entra External ID (`enable_entra_ciam = true`)**: `managed-infrastructure//modules/entra-external-ciam?ref=v1.0.0` is enabled by default in `infra/terraform/variables.tf` to provision the CIAM app registration and 15-minute JIT privileged security group.
 
 ### 5. Automated Hub Sync & Shell Parity
 - **Hub Dispatch (`.github/workflows/sync-to-hub.yml`)**: Fires a `repository_dispatch` (`event_type: lab_contract_updated`) to `c2pig/0trust.dev` whenever `lab.manifest.json` or `docs/diagrams/*.svg` changes on `main`.
@@ -83,8 +91,8 @@ flowchart LR
 ---
 
 ## Turnstile & 3-Minute Single-Session Lease Gate
-- **Frontend Guard (`src/components/LabLeaseGuard.tsx`, re-exported via `src/shell/index.ts`)**: `src/App.tsx` wraps `<WorkforceLabPage>` with `<LabLeaseGuard labSlug="workforce-journey" labTitle="Workforce Identity Lifecycle">`.
-- **Edge Enforcement (`0trust-lab-router` + `LabLeaseDO`)**: Queries `GET /api/lease/workforce-journey/status`, renders the explicit Cloudflare Turnstile widget (`0x4AAAAAAGVF1oWC5CsFWn-J`) when available, acquires an `HttpOnly; Secure; SameSite=Lax` lease cookie (`lab_lease_workforce-journey`) via `POST /api/lease/workforce-journey/acquire` (180s hard cap, 25 calls/lease, 200 calls/UTC day), shows a countdown lock screen when occupied, and exposes a floating `MM:SS + End Lab` pill while active.
+- **Frontend Guard (`src/components/LabLeaseGuard.tsx`, re-exported via `src/shell/index.ts`)**: `src/App.tsx` wraps `<WorkforceLabPage>` with `<LabLeaseGuard labSlug="workforce-journey" labTitle="Workforce Identity Lifecycle" onLeaseEnded={...} onOpenLabFlow={...}>`.
+- **Edge Enforcement (`0trust-lab-router` + `LabLeaseDO`)**: Queries `GET /api/lease/workforce-journey/status`, renders the explicit Cloudflare Turnstile widget (`0x4AAAAAAGVF1oWC5CsFWn-J`, `size: 'flexible'`) when available, acquires an `HttpOnly; Secure; SameSite=Lax` lease cookie (`lab_lease_workforce-journey`) via `POST /api/lease/workforce-journey/acquire` (180s hard cap, 25 calls/lease, 200 calls/UTC day), shows a countdown lock screen when occupied, and exposes a floating `MM:SS + End Lab` pill while active.
 - **Zero Engine Changes**: All existing same-origin `/api/workforce-journey/*` requests carry the `HttpOnly` lease cookie automatically; local development (`localhost` / `127.0.0.1`) and disabled lease configs pass through transparently.
 
 - **X-Ray Telemetry Drawer Theme**: Uses Chrome DevTools Light Mode palette (`#ffffff` / `#f1f3f4` surfaces, `#dadce0` borders, `#202124` / `#5f6368` text, `#1a73e8` active indicators) for high-contrast readability.
@@ -92,7 +100,7 @@ flowchart LR
 ## 3-Layer Unit Testing Architecture (`tsx --test`)
 
 - **Layer 1 (`tests/server.test.ts`)**: Cloud Run Hono adapter, `X-Lab-Router-Secret` fail-closed `403`, TTL expiry, `X-Forwarded-Host` validation, JWT signature redaction, `413 PAYLOAD_TOO_LARGE` (>64 KB), and `400` malformed JSON / missing `session_id`.
-- **Layer 2 (`tests/api.test.ts`)**: Direct route testing (`login-provision`, `request-jit`, `jit-decision`, `protected-call`, `logout`) against `MemoryKvAdapter` covering multi-JIT requests, denial keeping `protected-call` `403`, CAEP revocation (`jti` reuse -> `401`), and session isolation.
+- **Layer 2 (`tests/api.test.ts`, `tests/pam.test.ts`)**: Direct route testing (`login-provision`, `request-jit`, `jit-decision`, `protected-call`, `logout`, and vendored `/pam/requests*` + `/pam/cron/expire`) against `MemoryKvAdapter` covering multi-JIT requests, denial keeping `protected-call` `403`, CAEP revocation (`jti` reuse -> `401`), Entra/Graph membership + `sandbox-fallback`, and per-session isolation.
 - **Layer 3 (`tests/selectors.test.ts`, `tests/engine.test.ts`)**: Pure DOM-free UI selectors in `src/engine/workforceSelectors.ts` (`formatCountdown`, seat badges, action gates) and `src/engine/workforceJourneyClient.ts`.
 
-- **Lease-Boundary Lifecycle (`LabLeaseGuard`)**: Synced `src/components/LabLeaseGuard.tsx` with `onLeaseEnded?: () => void` callback invoked on **End Lab** (`handleRelease()`) and lease expiry transitions.
+- **Lease-Boundary Lifecycle (`LabLeaseGuard`)**: Synced `src/components/LabLeaseGuard.tsx` with `onLeaseEnded?: () => void` callback invoked on **End Lab** (`handleRelease()`) and lease expiry transitions to purge client state cleanly.

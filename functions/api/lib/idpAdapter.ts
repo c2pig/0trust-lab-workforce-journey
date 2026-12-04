@@ -1,3 +1,15 @@
+import {
+  isEntraGraphConfigured,
+  lookupEntraUser,
+  revokeUserSignInSessions
+} from '../pam/graph-membership';
+import type { PamAccessRequest, PamExecutionMode } from '../pam/policy';
+import {
+  approvePamRequest,
+  createPamRequest,
+  revokeAllSessionPamRequests
+} from '../pam/service';
+
 export interface KVNamespace {
   get(key: string): Promise<string | null>;
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
@@ -10,7 +22,7 @@ export interface WorkforceJourneyEnv {
   LAB1_JWT_SECRET?: string;
   OTLP_ENDPOINT?: string;
   OTLP_AUTH_HEADER?: string;
-  // Entra External ID (CIAM) + Microsoft Graph + iam-demo pam-api
+  // Entra External ID (CIAM) + Microsoft Graph + Optional external PAM_API_URL override
   ENTRA_EXT_TENANT_ID?: string;
   ENTRA_EXT_CLIENT_ID?: string;
   ENTRA_EXT_CLIENT_SECRET?: string;
@@ -18,6 +30,8 @@ export interface WorkforceJourneyEnv {
   PRIVILEGED_GROUP_ID?: string;
   PAM_API_URL?: string;
   PAM_API_TOKEN?: string;
+  CRON_SECRET?: string;
+  MAX_ACTIVATION_MINUTES?: string;
 }
 
 export type WorkforceJourneyIdpMode = 'edge-webcrypto' | 'entra-external-id';
@@ -54,6 +68,10 @@ export interface ProvisionUserInput {
 export interface ElevateJitInput {
   sessionId: string;
   jitJti: string;
+  requestId?: string;
+  requesterObjectId?: string;
+  requesterUpn?: string;
+  approverObjectId?: string;
   entraOid?: string;
   justification: string;
   ttlSeconds: number;
@@ -68,22 +86,27 @@ export interface RevokeSessionsInput {
 
 export interface IdpAdapter {
   readonly mode: WorkforceJourneyIdpMode;
+  readonly executionMode: PamExecutionMode;
   provisionUser(input: ProvisionUserInput): Promise<{
     scim_record: ScimUserRecord;
     storage: 'cloudflare-kv' | 'ephemeral-edge';
     external_sync: string;
+    execution_mode: PamExecutionMode;
     graph_request_id?: string;
   }>;
   elevateJit(input: ElevateJitInput): Promise<{
     scim_record: ScimUserRecord | null;
     external_sync: string;
+    execution_mode: PamExecutionMode;
     graph_request_id?: string;
     pam_api_status?: string;
+    pam_request?: PamAccessRequest;
   }>;
   isJtiRevoked(sessionId: string, jti: string): Promise<boolean>;
   revokeSessions(input: RevokeSessionsInput): Promise<{
     revoked_jtis: string[];
     external_sync: string;
+    execution_mode: PamExecutionMode;
     storage: 'cloudflare-kv' | 'ephemeral-edge';
     graph_request_id?: string;
   }>;
@@ -187,55 +210,7 @@ export async function getJitRequestRecord(
 }
 
 export function isEntraExternalConfigured(env: WorkforceJourneyEnv): boolean {
-  return Boolean(
-    env.ENTRA_EXT_TENANT_ID && env.ENTRA_EXT_CLIENT_ID && env.ENTRA_EXT_CLIENT_SECRET
-  );
-}
-
-async function getGraphAppToken(env: WorkforceJourneyEnv): Promise<string | null> {
-  if (!env.ENTRA_EXT_TENANT_ID || !env.ENTRA_EXT_CLIENT_ID || !env.ENTRA_EXT_CLIENT_SECRET) {
-    return null;
-  }
-  const tokenUrl = `https://login.microsoftonline.com/${encodeURIComponent(env.ENTRA_EXT_TENANT_ID)}/oauth2/v2.0/token`;
-  const body = new URLSearchParams({
-    client_id: env.ENTRA_EXT_CLIENT_ID,
-    client_secret: env.ENTRA_EXT_CLIENT_SECRET,
-    scope: 'https://graph.microsoft.com/.default',
-    grant_type: 'client_credentials'
-  });
-
-  const res = await fetch(tokenUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString()
-  });
-  if (!res.ok) return null;
-  const data = (await res.json()) as { access_token?: string };
-  return data.access_token || null;
-}
-
-async function callGraph(
-  token: string,
-  method: string,
-  path: string,
-  body?: unknown
-): Promise<{ ok: boolean; status: number; requestId?: string; json?: Record<string, unknown> }> {
-  const res = await fetch(`https://graph.microsoft.com/v1.0${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json'
-    },
-    body: body ? JSON.stringify(body) : undefined
-  });
-  const requestId = res.headers.get('request-id') || res.headers.get('x-ms-request-id') || undefined;
-  let json: Record<string, unknown> | undefined;
-  try {
-    json = (await res.json()) as Record<string, unknown>;
-  } catch {
-    // 204 No Content is common for $ref / revokeSignInSessions
-  }
-  return { ok: res.ok, status: res.status, requestId, json };
+  return isEntraGraphConfigured(env);
 }
 
 export function createIdpAdapter(
@@ -244,28 +219,23 @@ export function createIdpAdapter(
 ): IdpAdapter {
   const useEntra = requestedMode === 'entra-external-id' && isEntraExternalConfigured(env);
   const mode: WorkforceJourneyIdpMode = useEntra ? 'entra-external-id' : 'edge-webcrypto';
+  const executionMode: PamExecutionMode = useEntra ? 'entra-external-id' : 'sandbox-fallback';
 
   return {
     mode,
+    executionMode,
 
     async provisionUser(input: ProvisionUserInput) {
       const now = new Date().toISOString();
       let graphRequestId: string | undefined;
-      let externalSync = 'Edge WebCrypto + Cloudflare STATE_KV ($0/mo default)';
+      let externalSync = 'Edge WebCrypto + Firestore/KV ($0/mo default)';
 
       if (mode === 'entra-external-id' && input.entraOid) {
-        const graphToken = await getGraphAppToken(env);
-        if (graphToken) {
-          const gRes = await callGraph(
-            graphToken,
-            'GET',
-            `/users/${encodeURIComponent(input.entraOid)}?$select=id,displayName,mail,accountEnabled`
-          );
-          graphRequestId = gRes.requestId;
-          externalSync = gRes.ok
-            ? `Microsoft Graph GET /users/${input.entraOid} (HTTP ${gRes.status})`
-            : `Microsoft Graph user lookup returned HTTP ${gRes.status}`;
-        }
+        const gRes = await lookupEntraUser(env, input.entraOid);
+        graphRequestId = gRes.requestId;
+        externalSync = gRes.ok
+          ? `Microsoft Graph GET /users/${input.entraOid} (HTTP ${gRes.status})`
+          : `Microsoft Graph user lookup returned HTTP ${gRes.status}`;
       }
 
       const scimRecord: ScimUserRecord = {
@@ -297,52 +267,106 @@ export function createIdpAdapter(
         scim_record: scimRecord,
         storage: env.STATE_KV ? 'cloudflare-kv' : 'ephemeral-edge',
         external_sync: externalSync,
+        execution_mode: executionMode,
         graph_request_id: graphRequestId
       };
     },
 
     async elevateJit(input: ElevateJitInput) {
       let graphRequestId: string | undefined;
-      let pamApiStatus: string | undefined;
-      let externalSync = 'Edge PAM 15m JIT Token minted';
+      let pamApiStatus = 'in-repo-pam:pending';
+      let externalSync = 'In-Repo PAM 15m JIT Token minted';
       let privilegedGroupActive = false;
+      let pamRequest: PamAccessRequest | undefined;
 
-      if (mode === 'entra-external-id' && input.entraOid) {
-        if (env.PAM_API_URL) {
-          try {
-            const pamRes = await fetch(`${env.PAM_API_URL.replace(/\/$/, '')}/api/requests`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                ...(env.PAM_API_TOKEN ? { Authorization: `Bearer ${env.PAM_API_TOKEN}` } : {})
-              },
-              body: JSON.stringify({
-                userId: input.entraOid,
-                justification: input.justification,
-                durationMinutes: Math.round(input.ttlSeconds / 60)
-              })
-            });
-            pamApiStatus = `pam-api HTTP ${pamRes.status}`;
-          } catch {
-            pamApiStatus = 'pam-api unreachable (Graph fallback active)';
+      // 1. Optional external PAM_API_URL override if explicitly configured
+      if (env.PAM_API_URL && input.entraOid) {
+        try {
+          const pamRes = await fetch(`${env.PAM_API_URL.replace(/\/$/, '')}/api/requests`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(env.PAM_API_TOKEN ? { Authorization: `Bearer ${env.PAM_API_TOKEN}` } : {})
+            },
+            body: JSON.stringify({
+              userId: input.entraOid,
+              justification: input.justification,
+              durationMinutes: Math.round(input.ttlSeconds / 60)
+            })
+          });
+          pamApiStatus = `external-pam-api HTTP ${pamRes.status}`;
+        } catch {
+          pamApiStatus = 'external-pam-api unreachable (in-repo PAM active)';
+        }
+      }
+
+      // 2. Execute against in-repo PAM service by default (with Graph membership when Entra is configured)
+      const requesterObjectId = input.requesterObjectId || input.entraOid || 'maya-lin';
+      const requesterUpn = input.requesterUpn || 'maya.lin@acme-corp.io';
+      const approverObjectId = input.approverObjectId || 'marcus-chen';
+      const pamEnv = useEntra ? env : { ...env, ENTRA_EXT_CLIENT_SECRET: undefined };
+
+      if (input.requestId) {
+        let approved = await approvePamRequest(pamEnv, {
+          sessionId: input.sessionId,
+          requestId: input.requestId,
+          approverObjectId,
+          requesterObjectIdForGraph: input.entraOid
+        });
+        if (!approved.ok && approved.errorCode === 'NOT_FOUND') {
+          await createPamRequest(pamEnv, {
+            sessionId: input.sessionId,
+            requestId: input.requestId,
+            requesterObjectId,
+            requesterUpn,
+            justification: input.justification,
+            durationMinutes: Math.max(1, Math.round(input.ttlSeconds / 60)),
+            enforceSingleOpen: false
+          });
+          approved = await approvePamRequest(pamEnv, {
+            sessionId: input.sessionId,
+            requestId: input.requestId,
+            approverObjectId,
+            requesterObjectIdForGraph: input.entraOid
+          });
+        }
+        if (approved.ok && approved.data) {
+          pamRequest = approved.data.request;
+          pamApiStatus = `in-repo-pam:${pamRequest.status}`;
+          graphRequestId = pamRequest.graphRequestId;
+          privilegedGroupActive = Boolean(pamRequest.graphMemberAdded);
+        } else {
+          pamApiStatus = `in-repo-pam:${approved.errorCode || 'error'}`;
+        }
+      } else {
+        const created = await createPamRequest(pamEnv, {
+          sessionId: input.sessionId,
+          requesterObjectId,
+          requesterUpn,
+          justification: input.justification,
+          durationMinutes: Math.max(1, Math.round(input.ttlSeconds / 60)),
+          enforceSingleOpen: false
+        });
+        if (created.ok && created.data) {
+          const approved = await approvePamRequest(pamEnv, {
+            sessionId: input.sessionId,
+            requestId: created.data.request.id,
+            approverObjectId,
+            requesterObjectIdForGraph: input.entraOid
+          });
+          if (approved.ok && approved.data) {
+            pamRequest = approved.data.request;
+            pamApiStatus = `in-repo-pam:${pamRequest.status}`;
+            graphRequestId = pamRequest.graphRequestId;
+            privilegedGroupActive = Boolean(pamRequest.graphMemberAdded);
           }
         }
+      }
 
-        if (env.PRIVILEGED_GROUP_ID) {
-          const graphToken = await getGraphAppToken(env);
-          if (graphToken) {
-            const gRes = await callGraph(
-              graphToken,
-              'POST',
-              `/groups/${encodeURIComponent(env.PRIVILEGED_GROUP_ID)}/members/$ref`,
-              { '@odata.id': `https://graph.microsoft.com/v1.0/directoryObjects/${input.entraOid}` }
-            );
-            graphRequestId = gRes.requestId;
-            // 204 = added, 400 = already a member
-            privilegedGroupActive = gRes.ok || gRes.status === 400;
-            externalSync = `Graph group add (${env.PRIVILEGED_GROUP_ID}) HTTP ${gRes.status}`;
-          }
-        }
+      if (useEntra && input.entraOid && env.PRIVILEGED_GROUP_ID) {
+        externalSync = privilegedGroupActive
+          ? `Graph group add (${env.PRIVILEGED_GROUP_ID}) active`
+          : `In-Repo PAM active (Graph group ${env.PRIVILEGED_GROUP_ID})`;
       }
 
       let updated: ScimUserRecord | null = null;
@@ -369,8 +393,10 @@ export function createIdpAdapter(
       return {
         scim_record: updated,
         external_sync: externalSync,
+        execution_mode: executionMode,
         graph_request_id: graphRequestId,
-        pam_api_status: pamApiStatus
+        pam_api_status: pamApiStatus,
+        pam_request: pamRequest
       };
     },
 
@@ -386,7 +412,7 @@ export function createIdpAdapter(
       const now = new Date().toISOString();
       const allJtis = new Set<string>(input.jtiList.filter(Boolean));
       let graphRequestId: string | undefined;
-      let externalSync = 'OpenID CAEP session-revoked written to Cloudflare STATE_KV';
+      let externalSync = 'OpenID CAEP session-revoked written to STATE_KV + In-Repo PAM';
       let targetOid = input.entraOid;
 
       const raw = env.STATE_KV
@@ -433,30 +459,22 @@ export function createIdpAdapter(
         }
       }
 
-      if (mode === 'entra-external-id' && targetOid) {
-        const graphToken = await getGraphAppToken(env);
-        if (graphToken) {
-          const revRes = await callGraph(
-            graphToken,
-            'POST',
-            `/users/${encodeURIComponent(targetOid)}/revokeSignInSessions`
-          );
-          graphRequestId = revRes.requestId;
-          externalSync = `Graph POST /users/${targetOid}/revokeSignInSessions (HTTP ${revRes.status})`;
+      const pamEnv = useEntra ? env : { ...env, ENTRA_EXT_CLIENT_SECRET: undefined };
+      const pamRevoke = await revokeAllSessionPamRequests(pamEnv, input.sessionId);
+      if (pamRevoke.graphRequestId) {
+        graphRequestId = pamRevoke.graphRequestId;
+      }
 
-          if (env.PRIVILEGED_GROUP_ID) {
-            await callGraph(
-              graphToken,
-              'DELETE',
-              `/groups/${encodeURIComponent(env.PRIVILEGED_GROUP_ID)}/members/${encodeURIComponent(targetOid)}/$ref`
-            );
-          }
-        }
+      if (useEntra && targetOid) {
+        const revRes = await revokeUserSignInSessions(env, targetOid);
+        if (revRes.requestId) graphRequestId = revRes.requestId;
+        externalSync = `Graph POST /users/${targetOid}/revokeSignInSessions (HTTP ${revRes.status})`;
       }
 
       return {
         revoked_jtis: Array.from(allJtis),
         external_sync: externalSync,
+        execution_mode: executionMode,
         storage: env.STATE_KV ? 'cloudflare-kv' : 'ephemeral-edge',
         graph_request_id: graphRequestId
       };

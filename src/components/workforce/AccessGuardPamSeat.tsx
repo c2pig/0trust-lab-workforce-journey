@@ -39,7 +39,8 @@ export const AccessGuardPamSeat: React.FC<AccessGuardPamSeatProps> = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '12px'
+          gap: '12px',
+          flexWrap: 'wrap'
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -54,7 +55,8 @@ export const AccessGuardPamSeat: React.FC<AccessGuardPamSeatProps> = ({
               alignItems: 'center',
               justifyContent: 'center',
               fontWeight: 700,
-              fontSize: '12px'
+              fontSize: '12px',
+              flexShrink: 0
             }}
           >
             AG
@@ -70,7 +72,7 @@ export const AccessGuardPamSeat: React.FC<AccessGuardPamSeatProps> = ({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: '220px 1fr'
+          gridTemplateColumns: 'minmax(200px, 220px) minmax(0, 1fr)'
         }}
       >
         {/* PAM Sidebar */}
