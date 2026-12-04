@@ -10,7 +10,10 @@ export async function onRequestGet(context: { env: WorkforceJourneyEnv }): Promi
       execution_mode: isEntraExternalConfigured(context.env)
         ? 'entra-external-id'
         : 'sandbox-fallback',
-      privileged_group_configured: Boolean(context.env.PRIVILEGED_GROUP_ID)
+      privileged_group_configured: Boolean(context.env.PRIVILEGED_GROUP_ID),
+      jwt_secret_configured:
+        context.env.ENVIRONMENT !== 'production' ||
+        Boolean(context.env.LAB1_JWT_SECRET && context.env.LAB1_JWT_SECRET.length >= 16)
     }),
     {
       status: 200,
