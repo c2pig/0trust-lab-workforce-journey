@@ -7,14 +7,18 @@ import {
   WorkforceJourneyPersonaId,
   WorkforceJourneyRole,
   WorkforceJourneyScimRecord,
-  ObservabilitySpan
+  ObservabilitySpan,
+  PamExecutionMode,
+  PamAccessRequestRecord
 } from '../types';
 
 export type {
   WorkforceJourneyJitDecisionAction,
   WorkforceJourneyJitDecisionData,
   WorkforceJourneyJitRequestRecord,
-  WorkforceJourneyJitSubmitData
+  WorkforceJourneyJitSubmitData,
+  PamExecutionMode,
+  PamAccessRequestRecord
 };
 
 export interface WorkforceJourneyApiCallResult<T = Record<string, unknown>> {
@@ -28,6 +32,8 @@ export interface WorkforceJourneyConfig {
   sandbox_available: boolean;
   entra_external_id_configured: boolean;
   pam_api_configured: boolean;
+  pam_mode?: 'in-repo' | 'external-override';
+  execution_mode?: PamExecutionMode;
   privileged_group_configured: boolean;
 }
 
@@ -44,6 +50,7 @@ export interface WorkforceJourneyProvisionData {
   decoded_claims?: WorkforceJourneyDecodedJwt;
   scim_record?: WorkforceJourneyScimRecord;
   idp_mode?: string;
+  execution_mode?: PamExecutionMode;
   storage?: string;
   external_sync?: string;
   graph_request_id?: string;
@@ -61,9 +68,11 @@ export interface WorkforceJourneyJitData {
   decoded_claims?: WorkforceJourneyDecodedJwt;
   scim_record?: WorkforceJourneyScimRecord;
   idp_mode?: string;
+  execution_mode?: PamExecutionMode;
   external_sync?: string;
   graph_request_id?: string;
   pam_api_status?: string;
+  pam_request?: PamAccessRequestRecord;
 }
 
 export type WorkforceJourneyTargetEndpoint = 'ledger_read' | 'payment_create' | 'payment_approve';
@@ -93,6 +102,7 @@ export interface WorkforceJourneyLogoutData {
   caep_event?: Record<string, unknown>;
   scim_record?: WorkforceJourneyScimRecord;
   idp_mode?: string;
+  execution_mode?: PamExecutionMode;
   storage?: string;
   external_sync?: string;
   graph_request_id?: string;

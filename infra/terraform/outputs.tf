@@ -37,3 +37,8 @@ output "privileged_group_id" {
   description = "Provisioned Entra External ID 15-minute JIT privileged group object ID."
   value       = var.enable_entra_ciam ? module.entra_external_ciam[0].privileged_group_id : null
 }
+
+output "entra_ext_authority" {
+  description = "Provisioned Entra External ID OIDC authority URL."
+  value       = var.enable_entra_ciam ? module.entra_external_ciam[0].entra_ext_authority : null
+}

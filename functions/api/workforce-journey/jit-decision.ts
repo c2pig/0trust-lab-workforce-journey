@@ -5,6 +5,7 @@ import {
   type JitRequestRecord,
   type WorkforceJourneyEnv
 } from '../lib/idpAdapter';
+import { denyPamRequest } from '../pam/service';
 import {
   extractBearerToken,
   parseJsonBodyWithLimit,
@@ -244,7 +245,14 @@ export async function onRequestPost(context: {
       decided_by: approverEmail,
       decision_reason: reason
     };
-    const storage = await saveJitRequestRecord(context.env, sessionId, updatedRecord);
+    const [storage, pamDenied] = await Promise.all([
+      saveJitRequestRecord(context.env, sessionId, updatedRecord),
+      denyPamRequest(context.env, {
+        sessionId,
+        requestId: record.request_id,
+        approverObjectId: approverClaims.sub
+      })
+    ]);
     return jsonResponse({
       status: 'JIT_DENIED',
       request_id: updatedRecord.request_id,
@@ -253,6 +261,8 @@ export async function onRequestPost(context: {
       reason,
       storage,
       idp_mode: idp.mode,
+      execution_mode: idp.executionMode,
+      pam_request: pamDenied.data?.request,
       request: updatedRecord
     });
   }
@@ -269,6 +279,10 @@ export async function onRequestPost(context: {
   const elevationResult = await idp.elevateJit({
     sessionId,
     jitJti,
+    requestId: record.request_id,
+    requesterObjectId: record.requester.sub,
+    requesterUpn: record.requester.email,
+    approverObjectId: approverClaims.sub,
     entraOid: record.requester.entra_oid || dirRecord?.entra_oid,
     justification: record.justification,
     ttlSeconds
@@ -323,10 +337,12 @@ export async function onRequestPost(context: {
     },
     scim_record: elevationResult.scim_record,
     idp_mode: idp.mode,
+    execution_mode: elevationResult.execution_mode,
     storage,
     external_sync: elevationResult.external_sync,
     graph_request_id: elevationResult.graph_request_id,
     pam_api_status: elevationResult.pam_api_status,
+    pam_request: elevationResult.pam_request,
     request: updatedRecord
   });
 }

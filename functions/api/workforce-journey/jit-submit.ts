@@ -5,6 +5,7 @@ import {
   type JitRequestRecord,
   type WorkforceJourneyEnv
 } from '../lib/idpAdapter';
+import { createPamRequest } from '../pam/service';
 import {
   extractBearerToken,
   parseJsonBodyWithLimit,
@@ -269,7 +270,18 @@ export async function onRequestPost(context: {
     created_at: nowIso
   };
 
-  const storage = await saveJitRequestRecord(context.env, sessionId, record);
+  const [storage, pamCreated] = await Promise.all([
+    saveJitRequestRecord(context.env, sessionId, record),
+    createPamRequest(context.env, {
+      sessionId,
+      requestId,
+      requesterObjectId: claims.sub,
+      requesterUpn: claims.email,
+      justification,
+      durationMinutes: Math.max(1, Math.round(ttlSeconds / 60)),
+      enforceSingleOpen: false
+    })
+  ]);
 
   return jsonResponse(
     {
@@ -281,6 +293,8 @@ export async function onRequestPost(context: {
       kv_ttl_seconds: JIT_REQUEST_TTL_SECONDS,
       storage,
       idp_mode: idp.mode,
+      execution_mode: idp.executionMode,
+      pam_request: pamCreated.data?.request,
       request: record
     },
     201

@@ -10,6 +10,14 @@ import { onRequestPost as loginProvisionPost } from '../functions/api/workforce-
 import { onRequestPost as logoutPost } from '../functions/api/workforce-journey/logout';
 import { onRequestPost as protectedCallPost } from '../functions/api/workforce-journey/protected-call';
 import { onRequestPost as requestJitPost } from '../functions/api/workforce-journey/request-jit';
+import {
+  onPamApprovePost,
+  onPamCronExpireGet,
+  onPamDenyPost,
+  onPamRequestsGet,
+  onPamRequestsPost,
+  onPamRevokePost
+} from '../functions/api/pam/routes';
 import type { KVNamespace } from './kvAdapter';
 import { createBaseLabApp, type BaseCloudRunEnv } from './runtime';
 
@@ -33,7 +41,9 @@ export function createCloudRunApp(options?: {
       ENTRA_EXT_AUTHORITY: process.env.ENTRA_EXT_AUTHORITY,
       PRIVILEGED_GROUP_ID: process.env.PRIVILEGED_GROUP_ID,
       PAM_API_URL: process.env.PAM_API_URL,
-      PAM_API_TOKEN: process.env.PAM_API_TOKEN
+      PAM_API_TOKEN: process.env.PAM_API_TOKEN,
+      CRON_SECRET: process.env.CRON_SECRET,
+      MAX_ACTIVATION_MINUTES: process.env.MAX_ACTIVATION_MINUTES
     },
     registerRoutes: (app, wrap) => {
       app.get('/api/workforce-journey/config', wrap(configGet));
@@ -46,6 +56,22 @@ export function createCloudRunApp(options?: {
       app.get('/api/workforce-journey/entra/login', wrap(entraLoginGet));
       app.get('/api/workforce-journey/entra/callback', wrap(entraCallbackGet));
       app.get('/api/workforce-journey/entra/session', wrap(entraSessionGet));
+
+      // Vendored in-repo PAM API routes (scoped per sessionId)
+      app.get('/api/workforce-journey/pam/requests', wrap(onPamRequestsGet));
+      app.post('/api/workforce-journey/pam/requests', wrap(onPamRequestsPost));
+      app.post('/api/workforce-journey/pam/requests/:id/approve', wrap(onPamApprovePost));
+      app.post('/api/workforce-journey/pam/requests/:id/deny', wrap(onPamDenyPost));
+      app.post('/api/workforce-journey/pam/requests/:id/revoke', wrap(onPamRevokePost));
+      app.get('/api/workforce-journey/pam/cron/expire', wrap(onPamCronExpireGet));
+
+      // Direct /api/pam/* aliases for standalone PAM API parity
+      app.get('/api/pam/requests', wrap(onPamRequestsGet));
+      app.post('/api/pam/requests', wrap(onPamRequestsPost));
+      app.post('/api/pam/requests/:id/approve', wrap(onPamApprovePost));
+      app.post('/api/pam/requests/:id/deny', wrap(onPamDenyPost));
+      app.post('/api/pam/requests/:id/revoke', wrap(onPamRevokePost));
+      app.get('/api/pam/cron/expire', wrap(onPamCronExpireGet));
     }
   });
 }

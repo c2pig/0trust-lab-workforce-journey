@@ -84,6 +84,28 @@ export interface WorkforceJourneyJitRequestRecord {
   jit_jti?: string;
 }
 
+export type PamExecutionMode = 'entra-external-id' | 'sandbox-fallback';
+
+export interface PamAccessRequestRecord {
+  id: string;
+  sessionId: string;
+  requesterObjectId: string;
+  requesterUpn: string;
+  justification: string;
+  ticket?: string;
+  requestedDurationMinutes: number;
+  status: 'pending' | 'denied' | 'active' | 'expired' | 'revoked';
+  approverObjectId?: string;
+  approvedAt?: string;
+  deniedAt?: string;
+  revokedAt?: string;
+  expiredAt?: string;
+  expiresAt?: string;
+  graphMemberAdded?: boolean;
+  graphRequestId?: string;
+  executionMode?: PamExecutionMode;
+}
+
 export interface WorkforceJourneyJitSubmitData {
   status?: 'PENDING' | string;
   error?: string;
@@ -102,6 +124,8 @@ export interface WorkforceJourneyJitSubmitData {
   requested_roles?: string[];
   storage?: string;
   idp_mode?: string;
+  execution_mode?: PamExecutionMode;
+  pam_request?: PamAccessRequestRecord;
   request?: WorkforceJourneyJitRequestRecord;
 }
 
@@ -124,9 +148,11 @@ export interface WorkforceJourneyJitDecisionData {
   decoded_claims?: WorkforceJourneyDecodedJwt;
   scim_record?: WorkforceJourneyScimRecord | null;
   idp_mode?: string;
+  execution_mode?: PamExecutionMode;
   storage?: string;
   external_sync?: string;
   graph_request_id?: string;
   pam_api_status?: string;
+  pam_request?: PamAccessRequestRecord;
   request?: WorkforceJourneyJitRequestRecord;
 }

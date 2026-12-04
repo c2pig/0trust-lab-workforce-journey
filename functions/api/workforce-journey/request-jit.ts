@@ -136,6 +136,8 @@ export async function onRequestPost(context: {
   const elevationResult = await idp.elevateJit({
     sessionId,
     jitJti,
+    requesterObjectId: claims.sub,
+    requesterUpn: claims.email,
     entraOid: existingRecord?.entra_oid,
     justification,
     ttlSeconds: clampedTtl
@@ -176,8 +178,10 @@ export async function onRequestPost(context: {
     },
     scim_record: elevationResult.scim_record,
     idp_mode: idp.mode,
+    execution_mode: elevationResult.execution_mode,
     external_sync: elevationResult.external_sync,
     graph_request_id: elevationResult.graph_request_id,
-    pam_api_status: elevationResult.pam_api_status
+    pam_api_status: elevationResult.pam_api_status,
+    pam_request: elevationResult.pam_request
   });
 }

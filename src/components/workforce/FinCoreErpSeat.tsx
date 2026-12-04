@@ -120,7 +120,7 @@ export const FinCoreErpSeat: React.FC<FinCoreErpSeatProps> = ({
             backgroundColor: 'var(--bg-canvas)',
             borderBottom: '1px solid var(--border-subtle)',
             display: 'grid',
-            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
             gap: '12px'
           }}
         >
