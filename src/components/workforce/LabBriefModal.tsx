@@ -4,12 +4,42 @@ import { LayoutGrid, X } from 'lucide-react';
 export interface LabBriefModalProps {
   open: boolean;
   onClose: () => void;
+  userName?: string | null;
 }
 
 type BriefTab = 'scenarios' | 'objective' | 'architecture';
 
-export function LabBriefModal({ open, onClose }: LabBriefModalProps): React.ReactElement | null {
+function useCampusUserName(open: boolean, propUserName?: string | null): string | null {
+  const [fetchedName, setFetchedName] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || propUserName !== undefined) return;
+    let cancelled = false;
+    fetch('/api/campus/me', { credentials: 'include', cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as { authenticated?: boolean; name?: string | null };
+      })
+      .then((data) => {
+        if (!cancelled && data?.authenticated && typeof data.name === 'string' && data.name.trim()) {
+          setFetchedName(data.name.trim());
+        }
+      })
+      .catch(() => {
+        // Ignore when running locally or unauthenticated
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, propUserName]);
+
+  return propUserName !== undefined ? propUserName : fetchedName;
+}
+
+export function LabBriefModal({ open, onClose, userName }: LabBriefModalProps): React.ReactElement | null {
   const [activeTab, setActiveTab] = useState<BriefTab>('scenarios');
+  const resolvedUserName = useCampusUserName(open, userName);
+  const defenderName = resolvedUserName || 'You';
 
   useEffect(() => {
     if (!open) return;
@@ -188,7 +218,7 @@ export function LabBriefModal({ open, onClose }: LabBriefModalProps): React.Reac
               <strong style={{ color: 'var(--text-primary)' }}>2. 15m JIT PAM:</strong> Marcus Chen approves a time-bound 15m JIT token (+ optional Entra Graph group).
             </div>
             <div>
-              <strong style={{ color: 'var(--text-primary)' }}>3. CAEP Logout:</strong> Priya Nair revokes all active JTIs &amp; Graph sessions instantly on impossible travel.
+              <strong style={{ color: 'var(--text-primary)' }}>3. CAEP Logout:</strong> {defenderName} {resolvedUserName ? 'revokes' : 'revoke'} all active JTIs &amp; Graph sessions instantly on impossible travel.
             </div>
           </div>
 
@@ -251,10 +281,10 @@ export function LabBriefModal({ open, onClose }: LabBriefModalProps): React.Reac
 
               <line x1="568" y1="154" x2="602" y2="154" stroke="#7c3aed" strokeWidth="2" markerEnd="url(#lab1-arrow-purple)" />
 
-              {/* Seat 3: Priya Nair */}
+              {/* Seat 3: Defender */}
               <rect x="604" y="20" width="256" height="260" rx="10" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
               <rect x="604" y="20" width="256" height="36" rx="10" fill="#059669" />
-              <text x="618" y="43" fill="#ffffff" fontSize="12.5" fontWeight="700" fontFamily="sans-serif">3. Priya Nair · Security Ops</text>
+              <text x="618" y="43" fill="#ffffff" fontSize="12.5" fontWeight="700" fontFamily="sans-serif">3. {defenderName} · Security Ops</text>
               <text x="618" y="78" fill="#0f172a" fontSize="11.5" fontWeight="700" fontFamily="sans-serif">JIT &amp; Session Threat Monitor</text>
               <text x="618" y="98" fill="#475569" fontSize="10.5" fontFamily="sans-serif">• Detects ALERT-9914 Impossible Travel</text>
               <text x="618" y="116" fill="#475569" fontSize="10.5" fontFamily="sans-serif">• Triggers OpenID CAEP Logout</text>
