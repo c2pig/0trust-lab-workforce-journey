@@ -130,6 +130,7 @@ export const WorkforceLabPage: React.FC<WorkforceLabPageProps> = ({ onBackHome, 
               activeSeatId={lab.activeSeat}
               onSelectSeat={lab.setActiveSeat}
               variant="dropdown"
+              currentUserName={lab.campusUserName}
               ariaLabel="Switch workspace persona"
             />
 

@@ -104,3 +104,4 @@ flowchart LR
 - **Layer 3 (`tests/selectors.test.ts`, `tests/engine.test.ts`)**: Pure DOM-free UI selectors in `src/engine/workforceSelectors.ts` (`formatCountdown`, seat badges, action gates) and `src/engine/workforceJourneyClient.ts`.
 
 - **Lease-Boundary Lifecycle (`LabLeaseGuard`)**: Synced `src/components/LabLeaseGuard.tsx` with `onLeaseEnded?: () => void` callback invoked on **End Lab** (`handleRelease()`) and lease expiry transitions to purge client state cleanly.
+- **Dynamic Role Personalization (`/api/campus/me`)**: `useWorkforceLab` fetches `GET /api/campus/me` (`credentials: 'include'`) on mount (failing gracefully to `null` when unauthenticated/local), marks the `priya-nair` security seat with `isAssignedSecurityRole: true`, and passes `currentUserName` to `<RoleSwitcherBar>` while keeping all trigger/operator seats (`maya-lin`, `marcus-chen`) unlocked.

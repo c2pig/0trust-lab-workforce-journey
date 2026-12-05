@@ -71,6 +71,7 @@ export function useWorkforceLab() {
 
   // Role Switcher
   const [activeSeat, setActiveSeat] = useState<SeatId>('maya-lin');
+  const [campusUserName, setCampusUserName] = useState<string | null>(null);
 
   // Identity, Tokens & Directory State
   const [provisioning, setProvisioning] = useState<boolean>(false);
@@ -194,7 +195,22 @@ export function useWorkforceLab() {
 
   // Load config and parse Entra External ID callback parameters
   useEffect(() => {
+    let cancelled = false;
     fetchWorkforceJourneyConfig().then(setLabConfig);
+
+    fetch('/api/campus/me', { credentials: 'include', cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as { authenticated?: boolean; name?: string | null };
+      })
+      .then((data) => {
+        if (!cancelled && data?.authenticated && typeof data.name === 'string' && data.name.trim()) {
+          setCampusUserName(data.name.trim());
+        }
+      })
+      .catch(() => {
+        // Fail gracefully to null when running locally or unauthenticated
+      });
 
     const hashQuery = window.location.hash.includes('?')
       ? window.location.hash.split('?')[1]
@@ -231,6 +247,9 @@ export function useWorkforceLab() {
         setEntraError(err);
       }
     }
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const provisionMayaBaseSession = useCallback(
@@ -603,6 +622,7 @@ export function useWorkforceLab() {
       appLabel: 'JIT Activity Monitor',
       avatarInitials: 'PN',
       avatarColor: '#059669',
+      isAssignedSecurityRole: true,
       badge:
         threatAlertActive && !isRevoked
           ? { text: 'Alert', tone: 'crimson', pulse: true }
@@ -655,6 +675,7 @@ export function useWorkforceLab() {
     isElevatedActive,
     globalStatusLabel,
     seats,
+    campusUserName,
     userEmail,
     startLabTour,
     provisionMayaBaseSession,
