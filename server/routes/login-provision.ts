@@ -1,4 +1,4 @@
-import { sanitizeErrorMessage } from '../_telemetry';
+import { sanitizeErrorMessage } from '@c2pig/lab-runtime';
 import { createIdpAdapter, type WorkforceJourneyEnv } from '../lib/idpAdapter';
 import {
   getCookieValue,

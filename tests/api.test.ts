@@ -1,12 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { MemoryKvAdapter } from '../server/kvAdapter';
-import { onRequestPost as loginProvisionPost } from '../functions/api/workforce-journey/login-provision';
-import { onRequestPost as requestJitPost } from '../functions/api/workforce-journey/request-jit';
-import { onRequestPost as jitSubmitPost } from '../functions/api/workforce-journey/jit-submit';
-import { onRequestPost as jitDecisionPost } from '../functions/api/workforce-journey/jit-decision';
-import { onRequestPost as protectedCallPost } from '../functions/api/workforce-journey/protected-call';
-import { onRequestPost as logoutPost } from '../functions/api/workforce-journey/logout';
+import { MemoryKvAdapter } from '@c2pig/lab-runtime';
+import { onRequestPost as loginProvisionPost } from '../server/routes/login-provision';
+import { onRequestPost as requestJitPost } from '../server/routes/request-jit';
+import { onRequestPost as jitSubmitPost } from '../server/routes/jit-submit';
+import { onRequestPost as jitDecisionPost } from '../server/routes/jit-decision';
+import { onRequestPost as protectedCallPost } from '../server/routes/protected-call';
+import { onRequestPost as logoutPost } from '../server/routes/logout';
 
 function makeEnv(kv = new MemoryKvAdapter({ labSlug: 'workforce-journey' })) {
   return {

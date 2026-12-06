@@ -127,7 +127,7 @@
   <!-- ====================================================================== -->
   <rect x="40" y="608" width="1120" height="142" rx="12" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5" />
   <rect x="60" y="624" width="470" height="24" rx="5" fill="#fef3c7" />
-  <text x="72" y="640" fill="#92400e" font-size="11.5" font-weight="700" letter-spacing="0.5">BOTTOM · SHARED OBSERVABILITY LAYER (functions/api/_middleware.ts)</text>
+  <text x="72" y="640" fill="#92400e" font-size="11.5" font-weight="700" letter-spacing="0.5">BOTTOM · SHARED OBSERVABILITY LAYER (@c2pig/lab-runtime)</text>
 
   <!-- O1 -->
   <rect x="60" y="660" width="320" height="72" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" />
