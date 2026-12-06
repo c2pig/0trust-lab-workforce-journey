@@ -1,3 +1,4 @@
+import { sanitizeErrorMessage } from '../_telemetry';
 import { createIdpAdapter, type WorkforceJourneyEnv } from '../lib/idpAdapter';
 import {
   getCookieValue,
@@ -88,8 +89,7 @@ export async function onRequestPost(context: {
   let entraOid: string | undefined;
 
   if (body.mode === 'entra-external-id') {
-    const cookieTicket = getCookieValue(context.request, 'lab1_entra_ticket');
-    const ticket = cookieTicket || (typeof body.entra_ticket === 'string' ? body.entra_ticket.trim() : '');
+    const ticket = getCookieValue(context.request, 'lab1_entra_ticket');
     if (!ticket) {
       return jsonResponse(
         {
@@ -99,7 +99,7 @@ export async function onRequestPost(context: {
         401
       );
     }
-    if (!context.env.STATE_KV && context.env.ENVIRONMENT === 'production') {
+    if (!context.env.STATE_KV) {
       return jsonResponse(
         {
           error: 'ENTRA_OIDC_REQUIRED',
@@ -108,26 +108,26 @@ export async function onRequestPost(context: {
         401
       );
     }
-    if (context.env.STATE_KV) {
-      const rawTicket = await context.env.STATE_KV.get(`lab1:entra-oidc:${ticket}`);
-      if (!rawTicket) {
-        return jsonResponse(
-          {
-            error: 'ENTRA_TICKET_EXPIRED',
-            message: 'Entra External ID session ticket expired or invalid. Sign in again.'
-          },
-          401
-        );
-      }
-      const ticketData = JSON.parse(rawTicket) as { oid: string; email: string; name: string };
-      entraOid = ticketData.oid;
-      persona = {
-        id: ticketData.oid,
-        name: ticketData.name,
-        email: ticketData.email,
-        department: 'External Visitor (Entra CIAM)'
-      };
+    const ticketKey = `lab1:entra-oidc:${ticket}`;
+    const rawTicket = await context.env.STATE_KV.get(ticketKey);
+    if (!rawTicket) {
+      return jsonResponse(
+        {
+          error: 'ENTRA_TICKET_EXPIRED',
+          message: 'Entra External ID session ticket expired or invalid. Sign in again.'
+        },
+        401
+      );
     }
+    await context.env.STATE_KV.delete(ticketKey);
+    const ticketData = JSON.parse(rawTicket) as { oid: string; email: string; name: string };
+    entraOid = ticketData.oid;
+    persona = {
+      id: ticketData.oid,
+      name: ticketData.name,
+      email: ticketData.email,
+      department: 'External Visitor (Entra CIAM)'
+    };
   }
 
   const requestedRoles = Array.isArray(body.roles)
@@ -180,12 +180,11 @@ export async function onRequestPost(context: {
       entraOid
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error('[login-provision] provisionUser failed:', msg);
+    console.error('[login-provision] provisionUser failed:', sanitizeErrorMessage(err));
     return jsonResponse(
       {
         error: 'DIRECTORY_PROVISION_FAILED',
-        message: `Directory/KV provisioning failed: ${msg}`
+        message: 'Directory/KV provisioning failed.'
       },
       500
     );
@@ -238,13 +237,15 @@ export async function onRequestPost(context: {
       context.env.ENVIRONMENT
     );
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error('[login-provision] JWT signing failed:', msg);
-    const isSecretError = msg.includes('LAB1_JWT_SECRET');
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    console.error('[login-provision] JWT signing failed:', sanitizeErrorMessage(rawMsg));
+    const isSecretError = rawMsg.includes('LAB1_JWT_SECRET');
     return jsonResponse(
       {
         error: isSecretError ? 'JWT_SECRET_NOT_CONFIGURED' : 'JWT_SIGNING_FAILED',
-        message: msg
+        message: isSecretError
+          ? 'JWT signing secret is not configured.'
+          : 'Session JWT signing failed.'
       },
       500
     );

@@ -663,7 +663,7 @@ describe('Lab 1 Cloud Run Adapter — Red-Team & Security Invariants', () => {
     assert.equal(validDecide.status, 200);
   });
 
-  it('rejects oversized (>64 KB) JSON bodies with 413 PAYLOAD_TOO_LARGE across all 6 POST routes', async () => {
+  it('rejects oversized (>64 KB) JSON bodies with 413 PAYLOAD_TOO_LARGE across active POST routes and returns 410 on retired request-jit', async () => {
     const kv = new MemoryKvAdapter({ labSlug: 'workforce-journey' });
     const app = createCloudRunApp({
       env: {
@@ -678,7 +678,6 @@ describe('Lab 1 Cloud Run Adapter — Red-Team & Security Invariants', () => {
       '/api/workforce-journey/login-provision',
       '/api/workforce-journey/jit-submit',
       '/api/workforce-journey/jit-decision',
-      '/api/workforce-journey/request-jit',
       '/api/workforce-journey/protected-call',
       '/api/workforce-journey/logout'
     ];
@@ -695,6 +694,194 @@ describe('Lab 1 Cloud Run Adapter — Red-Team & Security Invariants', () => {
       assert.equal(res.status, 413, `Expected 413 for ${route}, got ${res.status}`);
       const json = (await res.json()) as { error: string };
       assert.equal(json.error, 'PAYLOAD_TOO_LARGE');
+    }
+
+    const retiredRes = await app.request('http://127.0.0.1:8080/api/workforce-journey/request-jit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    assert.equal(retiredRes.status, 410);
+    assert.equal(((await retiredRes.json()) as { error: string }).error, 'ENDPOINT_RETIRED');
+  });
+
+  it('rejects Entra OIDC id_token with mismatched iss claim', async () => {
+    const kv = new MemoryKvAdapter({ labSlug: 'workforce-journey' });
+    const app = createCloudRunApp({
+      env: {
+        ENVIRONMENT: 'production',
+        LAB_SLUG: 'workforce-journey',
+        LAB_ROUTER_SECRET: TEST_ROUTER_SECRET,
+        ENTRA_EXT_TENANT_ID: '00000000-0000-0000-0000-000000000001',
+        ENTRA_EXT_CLIENT_ID: 'client-123',
+        ENTRA_EXT_CLIENT_SECRET: 'entra-secret-456',
+        ENTRA_EXT_AUTHORITY: 'https://demo.ciamlogin.com/00000000-0000-0000-0000-000000000001/v2.0'
+      },
+      kv
+    });
+
+    await kv.put(
+      'lab1:pkce:state-bad-iss',
+      JSON.stringify({
+        code_verifier: 'verifier-123',
+        redirect_uri: 'https://lab.0trust.dev/api/workforce-journey/entra/callback',
+        nonce: 'nonce-123'
+      }),
+      { expirationTtl: 600 }
+    );
+
+    const originalFetch = globalThis.fetch;
+    const badIssPayload = Buffer.from(
+      JSON.stringify({
+        iss: 'https://evil-idp.example.com/00000000-0000-0000-0000-000000000001/v2.0',
+        aud: 'client-123',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+        nonce: 'nonce-123',
+        oid: 'oid-999'
+      })
+    ).toString('base64url');
+    const badIdToken = `eyJhbGciOiJSUzI1NiJ9.${badIssPayload}.mock-sig`;
+
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ id_token: badIdToken }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })) as typeof fetch;
+
+    try {
+      const cbRes = await app.request(
+        'https://0trust-lab-workforce-journey-abc.run.app/api/workforce-journey/entra/callback?code=code123&state=state-bad-iss',
+        {
+          headers: {
+            'x-lab-router-secret': TEST_ROUTER_SECRET,
+            'x-forwarded-host': 'lab.0trust.dev',
+            'x-forwarded-proto': 'https'
+          }
+        }
+      );
+      assert.equal(cbRes.status, 302);
+      assert.equal(
+        cbRes.headers.get('location'),
+        'https://lab.0trust.dev/workforce-journey?entra_error=INVALID_ID_TOKEN_CLAIMS'
+      );
+      assert.equal(cbRes.headers.get('set-cookie'), null);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('scrubs Bearer tokens, JWTs, PEM blocks, and client_secret in OTLP/logs and omits error message from HTTP 500', async () => {
+    const { onRequest: middlewareOnRequest } = await import('../functions/api/_middleware');
+    const {
+      buildOtlpLogPayload,
+      buildOtlpTracePayload,
+      sanitizeErrorMessage
+    } = await import('../functions/api/_telemetry');
+
+    const rawSecretError =
+      'Upstream failed with Bearer super-bearer-secret-123, ' +
+      'jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1MSJ9.JwtSigSecret999, ' +
+      'client_secret=cs_live_secret_888, ' +
+      '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC\n-----END PRIVATE KEY-----';
+
+    const sanitized = sanitizeErrorMessage(rawSecretError);
+    assert.ok(!sanitized.includes('super-bearer-secret-123'));
+    assert.ok(!sanitized.includes('JwtSigSecret999'));
+    assert.ok(!sanitized.includes('cs_live_secret_888'));
+    assert.ok(!sanitized.includes('MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC'));
+
+    const traceJson = JSON.stringify(
+      buildOtlpTracePayload({
+        serviceName: 'zerotrust-lab-workforce-journey',
+        scopeName: 'test',
+        traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+        spanId: '00f067aa0ba902b7',
+        method: 'POST',
+        path: '/api/workforce-journey/login-provision',
+        status: 500,
+        latencyMs: 12,
+        sessionId: 'sid-1',
+        redactionApplied: false,
+        startUnixNano: '1000000',
+        endUnixNano: '2000000',
+        errorMessage: rawSecretError
+      })
+    );
+    assert.ok(!traceJson.includes('super-bearer-secret-123'));
+    assert.ok(!traceJson.includes('JwtSigSecret999'));
+    assert.ok(!traceJson.includes('cs_live_secret_888'));
+    assert.ok(!traceJson.includes('MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC'));
+
+    const logJson = JSON.stringify(
+      buildOtlpLogPayload({
+        serviceName: 'zerotrust-lab-workforce-journey',
+        scopeName: 'test',
+        traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+        spanId: '00f067aa0ba902b7',
+        method: 'POST',
+        path: '/api/workforce-journey/login-provision',
+        status: 500,
+        latencyMs: 12,
+        sessionId: 'sid-1',
+        redactionApplied: false,
+        endUnixNano: '2000000',
+        errorMessage: rawSecretError
+      })
+    );
+    assert.ok(!logJson.includes('super-bearer-secret-123'));
+    assert.ok(!logJson.includes('JwtSigSecret999'));
+    assert.ok(!logJson.includes('cs_live_secret_888'));
+    assert.ok(!logJson.includes('MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC'));
+
+    const capturedOtlpBodies: string[] = [];
+    const capturedConsoleErrors: string[] = [];
+    const pending: Promise<unknown>[] = [];
+    const originalFetch = globalThis.fetch;
+    const originalConsoleError = console.error;
+
+    globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+      capturedOtlpBodies.push(String(init?.body || ''));
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+    console.error = (...args: unknown[]) => {
+      capturedConsoleErrors.push(JSON.stringify(args));
+    };
+
+    try {
+      const res = await middlewareOnRequest({
+        request: new Request('https://lab.0trust.dev/api/workforce-journey/login-provision', {
+          method: 'POST'
+        }),
+        env: {
+          ENVIRONMENT: 'production',
+          LAB_SLUG: 'workforce-journey',
+          OTLP_ENDPOINT: 'https://otlp.example.com'
+        },
+        next: async () => {
+          throw new Error(rawSecretError);
+        },
+        waitUntil: (p) => {
+          pending.push(p);
+        }
+      });
+
+      assert.equal(res.status, 500);
+      const resJson = (await res.json()) as Record<string, unknown>;
+      assert.equal(resJson.error, 'INTERNAL_EDGE_ERROR');
+      assert.equal('message' in resJson, false);
+      assert.ok(typeof resJson.trace_id === 'string');
+
+      await Promise.allSettled(pending);
+      assert.equal(capturedOtlpBodies.length, 2);
+      for (const body of [...capturedOtlpBodies, ...capturedConsoleErrors]) {
+        assert.ok(!body.includes('super-bearer-secret-123'));
+        assert.ok(!body.includes('JwtSigSecret999'));
+        assert.ok(!body.includes('cs_live_secret_888'));
+        assert.ok(!body.includes('MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC'));
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+      console.error = originalConsoleError;
     }
   });
 
