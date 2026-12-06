@@ -4,16 +4,16 @@ import {
   signWorkforceJourneyJwt,
   verifyWorkforceJourneyJwt,
   type WorkforceJourneyJwtPayload
-} from '../functions/api/lib/workforceJourneyCrypto';
+} from '../server/lib/workforceJourneyCrypto';
 import { createCloudRunApp, verifyRouterSecret } from '../server/app';
 import {
   buildKvDocId,
   FirestoreKvAdapter,
   MemoryKvAdapter,
+  resolvePublicOrigin,
   type FirestoreCollectionLike,
   type FirestoreKvDoc
-} from '../server/kvAdapter';
-import { resolvePublicOrigin } from '../server/origin';
+} from '@c2pig/lab-runtime';
 
 const TEST_ROUTER_SECRET = 'test-router-secret-value-0123456789';
 
@@ -771,12 +771,12 @@ describe('Lab 1 Cloud Run Adapter — Red-Team & Security Invariants', () => {
   });
 
   it('scrubs Bearer tokens, JWTs, PEM blocks, and client_secret in OTLP/logs and omits error message from HTTP 500', async () => {
-    const { onRequest: middlewareOnRequest } = await import('../functions/api/_middleware');
     const {
       buildOtlpLogPayload,
       buildOtlpTracePayload,
+      onRequest: middlewareOnRequest,
       sanitizeErrorMessage
-    } = await import('../functions/api/_telemetry');
+    } = await import('@c2pig/lab-runtime');
 
     const rawSecretError =
       'Upstream failed with Bearer super-bearer-secret-123, ' +

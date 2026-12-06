@@ -1,7 +1,6 @@
 import React from 'react';
 import { ArrowLeft, Compass, LayoutGrid, Mail, RefreshCw, RotateCcw } from 'lucide-react';
-import { RoleSwitcherBar } from '../components/RoleSwitcherBar';
-import { XRayTelemetryDrawer } from '../components/XRayTelemetryDrawer';
+import { RoleSwitcherBar, XRayTelemetryDrawer, type XRayScimDirectoryRecord } from '@c2pig/lab-shell';
 import { FinCoreErpSeat } from '../components/workforce/FinCoreErpSeat';
 import { AccessGuardPamSeat } from '../components/workforce/AccessGuardPamSeat';
 import { IdentityThreatMonitorSeat } from '../components/workforce/IdentityThreatMonitorSeat';
@@ -302,7 +301,7 @@ export const WorkforceLabPage: React.FC<WorkforceLabPageProps> = ({ onBackHome, 
         sessionClaims={lab.sessionClaims}
         jitJwt={lab.jitJwt}
         jitClaims={lab.jitClaims}
-        scimRecord={lab.scimRecord}
+        scimRecord={lab.scimRecord as XRayScimDirectoryRecord | null}
         caepEvent={lab.logoutResult?.caep_event || null}
         decodedProofSections={[
           {

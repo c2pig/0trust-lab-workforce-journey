@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LabLeaseGuard } from './shell';
+import { LabLeaseGuard } from '@c2pig/lab-shell';
 import { WorkforceLabPage } from './pages/WorkforceLabPage';
 import { LabBriefModal } from './components/workforce/LabBriefModal';
 import { resetBrowserFallbackSession } from './engine/workforceJourneyClient';

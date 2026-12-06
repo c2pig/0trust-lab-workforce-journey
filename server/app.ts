@@ -1,15 +1,20 @@
 import type { Hono } from 'hono';
-import type { WorkforceJourneyEnv } from '../functions/api/lib/idpAdapter';
-import { onRequestGet as configGet } from '../functions/api/workforce-journey/config';
-import { onRequestGet as entraCallbackGet } from '../functions/api/workforce-journey/entra/callback';
-import { onRequestGet as entraLoginGet } from '../functions/api/workforce-journey/entra/login';
-import { onRequestGet as entraSessionGet } from '../functions/api/workforce-journey/entra/session';
-import { onRequestPost as jitDecisionPost } from '../functions/api/workforce-journey/jit-decision';
-import { onRequestPost as jitSubmitPost } from '../functions/api/workforce-journey/jit-submit';
-import { onRequestPost as loginProvisionPost } from '../functions/api/workforce-journey/login-provision';
-import { onRequestPost as logoutPost } from '../functions/api/workforce-journey/logout';
-import { onRequestPost as protectedCallPost } from '../functions/api/workforce-journey/protected-call';
-import { onRequestPost as requestJitPost } from '../functions/api/workforce-journey/request-jit';
+import {
+  createBaseLabApp,
+  type BaseCloudRunEnv,
+  type KVNamespace
+} from '@c2pig/lab-runtime';
+import type { WorkforceJourneyEnv } from './lib/idpAdapter';
+import { onRequestGet as configGet } from './routes/config';
+import { onRequestGet as entraCallbackGet } from './routes/entra/callback';
+import { onRequestGet as entraLoginGet } from './routes/entra/login';
+import { onRequestGet as entraSessionGet } from './routes/entra/session';
+import { onRequestPost as jitDecisionPost } from './routes/jit-decision';
+import { onRequestPost as jitSubmitPost } from './routes/jit-submit';
+import { onRequestPost as loginProvisionPost } from './routes/login-provision';
+import { onRequestPost as logoutPost } from './routes/logout';
+import { onRequestPost as protectedCallPost } from './routes/protected-call';
+import { onRequestPost as requestJitPost } from './routes/request-jit';
 import {
   onPamApprovePost,
   onPamCronExpireGet,
@@ -17,11 +22,9 @@ import {
   onPamRequestsGet,
   onPamRequestsPost,
   onPamRevokePost
-} from '../functions/api/pam/routes';
-import type { KVNamespace } from './kvAdapter';
-import { createBaseLabApp, type BaseCloudRunEnv } from './runtime';
+} from './pam/routes';
 
-export { verifyRouterSecret } from './runtime';
+export { verifyRouterSecret } from '@c2pig/lab-runtime';
 
 export interface CloudRunEnv extends WorkforceJourneyEnv, BaseCloudRunEnv {}
 

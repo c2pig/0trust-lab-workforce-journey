@@ -1,5 +1,5 @@
 import { isEntraExternalConfigured, type WorkforceJourneyEnv } from '../../lib/idpAdapter';
-import { resolvePublicOrigin } from '../../../../server/origin';
+import { resolvePublicOrigin } from '@c2pig/lab-runtime';
 
 function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
   const parts = jwt.split('.');

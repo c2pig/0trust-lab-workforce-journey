@@ -1,5 +1,5 @@
 import { isEntraExternalConfigured, type WorkforceJourneyEnv } from '../../lib/idpAdapter';
-import { resolvePublicOrigin } from '../../../../server/origin';
+import { resolvePublicOrigin } from '@c2pig/lab-runtime';
 
 function toBase64Url(bytes: Uint8Array): string {
   let bin = '';

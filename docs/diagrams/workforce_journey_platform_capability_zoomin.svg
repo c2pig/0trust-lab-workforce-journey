@@ -72,7 +72,7 @@
   <rect x="52" y="262" width="380" height="22" rx="4" fill="#fef3c7" />
   <text x="64" y="277" fill="#92400e" font-size="11" font-weight="700" letter-spacing="0.5">2. SHARED PLATFORM MIDDLEWARE (OBSERVABILITY)</text>
   <rect x="890" y="262" width="338" height="22" rx="4" fill="#fde68a" />
-  <text x="900" y="277" fill="#78350f" font-size="10" font-weight="600" font-family="monospace">repo: c2pig/0trust.dev · functions/api/_middleware.ts</text>
+  <text x="900" y="277" fill="#78350f" font-size="10" font-weight="600" font-family="monospace">pkg: @c2pig/lab-runtime · OTLP middleware</text>
 
   <rect x="52" y="294" width="280" height="34" rx="6" fill="#ffffff" stroke="#fde68a" />
   <text x="64" y="315" fill="#78350f" font-size="11.5" font-weight="600">W3C traceparent + Visitor Session ID</text>
@@ -182,7 +182,7 @@
   <rect x="454" y="738" width="372" height="142" rx="8" fill="#1e293b" stroke="#10b981" stroke-width="1.2" />
   <text x="470" y="759" fill="#ffffff" font-size="13" font-weight="700">Pluggable IdP Adapter (IdpAdapter)</text>
   <rect x="470" y="766" width="340" height="17" rx="3" fill="#0f172a" />
-  <text x="476" y="778" fill="#6ee7b7" font-size="9.5" font-family="monospace">c2pig/0trust.dev · functions/api/lib/idpAdapter.ts</text>
+  <text x="476" y="778" fill="#6ee7b7" font-size="9.5" font-family="monospace">c2pig/0trust-lab-workforce-journey · server/lib/idpAdapter.ts</text>
   <text x="470" y="800" fill="#6ee7b7" font-size="11" font-weight="600">Default: Edge WebCrypto + KV ($0/mo, zero setup)</text>
   <text x="470" y="821" fill="#cbd5e1" font-size="11">• Live Mode: Entra External ID (Email OTP PKCE) + In-Repo PAM</text>
   <text x="478" y="838" fill="#94a3b8" font-size="10" font-family="monospace">Graph /users · /groups/$ref · /revokeSignInSessions</text>
@@ -192,10 +192,10 @@
   <rect x="856" y="738" width="372" height="142" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="1.2" />
   <text x="872" y="759" fill="#ffffff" font-size="13" font-weight="700">Observability &amp; Audit Pipeline (OTLP)</text>
   <rect x="872" y="766" width="340" height="17" rx="3" fill="#0f172a" />
-  <text x="878" y="778" fill="#fcd34d" font-size="9" font-family="monospace">c2pig/0trust.dev · src/components/XRayTelemetryDrawer.tsx</text>
+  <text x="878" y="778" fill="#fcd34d" font-size="9" font-family="monospace">pkg: @c2pig/lab-shell · XRayTelemetryDrawer</text>
   <text x="872" y="800" fill="#fcd34d" font-size="11" font-weight="600">1. Sticky X-Ray Telemetry Drawer (Sync)</text>
   <text x="880" y="817" fill="#cbd5e1" font-size="11">Audit Feed + Live Decoded Proof (JWT, SCIM, CAEP)</text>
   <text x="872" y="840" fill="#fcd34d" font-size="11" font-weight="600">2. Grafana Cloud / New Relic (Async waitUntil)</text>
   <text x="880" y="857" fill="#cbd5e1" font-size="11">OTLP/HTTP to Tempo + Loki · 0ms user delay</text>
-  <text x="880" y="872" fill="#94a3b8" font-size="10" font-family="monospace">Exporter: c2pig/0trust.dev · functions/api/_middleware.ts</text>
+  <text x="880" y="872" fill="#94a3b8" font-size="10" font-family="monospace">Exporter: @c2pig/lab-runtime · OTLP middleware</text>
 </svg>

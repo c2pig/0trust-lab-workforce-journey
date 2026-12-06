@@ -1,23 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { createLabViteConfig } from '@c2pig/lab-shell/vite';
 
-export default defineConfig({
-  base: '/workforce-journey/',
-  plugins: [react()],
-  server: {
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:8080',
-        changeOrigin: false,
-        headers: {
-          'x-forwarded-host': 'localhost:5174',
-          'x-forwarded-proto': 'http'
-        }
-      }
-    }
-  },
-  build: {
-    outDir: 'dist',
-    sourcemap: true
-  }
-});
+export default defineConfig(
+  createLabViteConfig({
+    slug: 'workforce-journey',
+    localDevPort: 5174,
+    plugins: [react()]
+  })
+);

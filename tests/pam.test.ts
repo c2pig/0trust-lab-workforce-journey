@@ -1,11 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCloudRunApp } from '../server/app';
-import { MemoryKvAdapter } from '../server/kvAdapter';
-import { createIdpAdapter } from '../functions/api/lib/idpAdapter';
-import { signWorkforceJourneyJwt, verifyWorkforceJourneyJwt } from '../functions/api/lib/workforceJourneyCrypto';
-import { savePamRequests } from '../functions/api/pam/store';
-import type { PamAccessRequest } from '../functions/api/pam/policy';
+import { MemoryKvAdapter } from '@c2pig/lab-runtime';
+import { createIdpAdapter } from '../server/lib/idpAdapter';
+import { signWorkforceJourneyJwt, verifyWorkforceJourneyJwt } from '../server/lib/workforceJourneyCrypto';
+import { savePamRequests } from '../server/pam/store';
+import type { PamAccessRequest } from '../server/pam/policy';
 
 const TEST_SECRET = 'test-lab1-jwt-secret-0123456789abcdef';
 const ROUTER_SECRET = 'test-router-secret-0123456789abcdef';
