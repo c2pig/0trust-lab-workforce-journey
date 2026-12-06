@@ -36,17 +36,17 @@ flowchart LR
   - **Fail-Closed Origin Auth**: Constant-time `crypto.timingSafeEqual` verification of `X-Lab-Router-Secret` on all `/api/*` routes; returns `403 FORBIDDEN_DIRECT_ORIGIN` if missing/invalid or if `LAB_ROUTER_SECRET` is unset in `ENVIRONMENT=production`.
 - **Vendored In-Repo PAM Engine (`functions/api/pam/`)**:
   - `policy.ts`, `store.ts`, `graph-membership.ts`, `service.ts`, and `routes.ts` make Lab 1 100% self-contained with zero dependency on `c2pig/iam-demo`.
-  - `jit-submit.ts`, `jit-decision.ts`, `request-jit.ts`, `logout.ts`, and `idpAdapter.ts` execute PAM request creation, approval, denial, expiry, and revocation directly against the in-repo PAM service by default (retaining `PAM_API_URL` only as an optional override).
+  - `jit-submit.ts`, `jit-decision.ts`, `logout.ts`, and `idpAdapter.ts` execute PAM request creation, approval, denial, expiry, and revocation directly against the in-repo PAM service by default (retaining `PAM_API_URL` only as an optional override); legacy `request-jit.ts` is retired (`410 ENDPOINT_RETIRED`).
   - `graph-membership.ts` executes Microsoft Graph v1.0 `/users`, `/groups/{id}/members/$ref`, and `/users/{id}/revokeSignInSessions` when Entra CIAM secrets are configured (`execution_mode: "entra-external-id"`), and falls back gracefully to `"sandbox-fallback"` when secrets are absent.
 - **Public Origin Reconstruction (`server/origin.ts`)**: Reconstructs `https://lab.0trust.dev` (or local `localhost:*`) from allowlisted `X-Forwarded-Host` and `X-Forwarded-Proto` headers for `entra/login.ts` and `entra/callback.ts` OAuth `redirect_uri` and post-auth redirects; rejects forged hosts and falls back to `new URL(req.url).origin`.
 - **Firestore KV Adapter (`server/kvAdapter.ts`)**: Implements `STATE_KV` (`get`, `put` with `expirationTtl`, `delete`) over GCP Firestore Native collection `kv_state` with document IDs `${labSlug}:${encodeURIComponent(key)}` and **synchronous TTL enforcement on read** (`expireAt <= Date.now()` returns `null`). Automatically falls back to `MemoryKvAdapter` during local `npm run dev` when no GCP/Firestore credentials are present.
-- **Observability Middleware** ([`_middleware.ts`](../functions/api/_middleware.ts) + [`_telemetry.ts`](../functions/api/_telemetry.ts)): Shared OTLP/trace helpers propagate W3C `traceparent`, inject `_telemetry` and `X-Edge-Latency-Ms`, redact JWT signatures in `Authorization`, never log/export `X-Lab-Router-Secret` or `OTLP_AUTH_HEADER`, and export optional OTLP spans via non-blocking `waitUntil`.
+- **Observability Middleware** ([`_middleware.ts`](../functions/api/_middleware.ts) + [`_telemetry.ts`](../functions/api/_telemetry.ts)): Shared OTLP/trace helpers propagate W3C `traceparent`, inject `_telemetry` and `X-Edge-Latency-Ms`, redact JWT signatures, Bearer/Basic credentials, PEM blocks, and secret query/JSON parameters in logs and OTLP exports, never log/export `X-Lab-Router-Secret` or `OTLP_AUTH_HEADER`, and export optional OTLP spans via non-blocking `waitUntil`.
 - **API Endpoints** (`functions/api/workforce-journey/` & `functions/api/pam/`):
   - `GET /api/workforce-journey/config`
   - `POST /api/workforce-journey/login-provision`
   - `POST /api/workforce-journey/jit-submit`
   - `POST /api/workforce-journey/jit-decision`
-  - `POST /api/workforce-journey/request-jit`
+  - `POST /api/workforce-journey/request-jit` (retired: returns `410 ENDPOINT_RETIRED`)
   - `POST /api/workforce-journey/protected-call`
   - `POST /api/workforce-journey/logout`
   - `GET /api/workforce-journey/entra/login`

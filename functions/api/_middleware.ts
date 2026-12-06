@@ -5,6 +5,7 @@ import {
   postOtlpPayload,
   redactAuthHeader,
   redactJwtSignatures,
+  sanitizeErrorMessage,
   sanitizeSessionId,
   type OtlpEnv
 } from './_telemetry.ts';
@@ -121,7 +122,7 @@ export async function onRequest(context: {
   } catch (err) {
     const latencyMs = Math.max(1, Math.round(performance.now() - startPerf));
     const endMs = Date.now();
-    const errorMessage = err instanceof Error ? err.message : String(err);
+    const sanitizedErrorMessage = sanitizeErrorMessage(err);
 
     const errorTelemetry: TelemetrySpanMetadata = {
       traceparent: traceInfo.traceparent,
@@ -143,7 +144,7 @@ export async function onRequest(context: {
       trace_id: traceInfo.traceId,
       method: context.request.method,
       path: url.pathname,
-      error: errorMessage
+      error: sanitizedErrorMessage
     });
 
     scheduleOtlpExport(
@@ -151,13 +152,12 @@ export async function onRequest(context: {
       errorTelemetry,
       `${startMs}000000`,
       `${endMs}000000`,
-      errorMessage
+      sanitizedErrorMessage
     );
 
     return new Response(
       JSON.stringify({
         error: 'INTERNAL_EDGE_ERROR',
-        message: errorMessage,
         trace_id: traceInfo.traceId
       }),
       {

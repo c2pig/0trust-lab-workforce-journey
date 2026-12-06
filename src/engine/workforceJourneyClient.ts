@@ -375,57 +375,12 @@ async function runBrowserFallback(
   }
 
   if (path === '/api/workforce-journey/request-jit') {
-    const token = authHeader?.replace(/^Bearer\s+/i, '').trim();
-    if (!token) return { status: 401, data: { error: 'MISSING_SESSION_TOKEN', message: 'Authorization Bearer token required.' } };
-    const v = await fallbackVerifyJwt(token);
-    if (!v.valid || !v.payload) return { status: 401, data: { error: 'INVALID_SESSION_TOKEN', message: v.error } };
-    const p = v.payload;
-    if (typeof p.exp !== 'number' || Number(p.exp) <= nowSec) {
-      return { status: 401, data: { error: 'SESSION_EXPIRED', message: 'Session token has expired. Re-provision in Step 1.' } };
-    }
-    if (p.token_type !== 'session') return { status: 403, data: { error: 'INVALID_TOKEN_TYPE', message: 'Expected Step 1 Session Token.' } };
-    if (typeof p.sid === 'string' && p.sid && p.sid !== sessionId) {
-      return {
-        status: 403,
-        data: {
-          error: 'SESSION_MISMATCH',
-          message: 'Session token does not belong to this visitor session.'
-        }
-      };
-    }
-    const tokenSid = typeof p.sid === 'string' && p.sid ? p.sid : sessionId;
-    const dir = fallbackDirStore.get(sessionId);
-    const tokenDir = tokenSid !== sessionId ? fallbackDirStore.get(tokenSid) : dir;
-    if (
-      fallbackRevokedSet.has(`${sessionId}:${String(p.jti)}`) ||
-      fallbackRevokedSet.has(`${tokenSid}:${String(p.jti)}`) ||
-      dir?.status === 'REVOKED' ||
-      tokenDir?.status === 'REVOKED'
-    ) {
-      return { status: 401, data: { error: 'TOKEN_REVOKED', code: 'CAEP_SESSION_REVOKED', message: 'Session token revoked.' } };
-    }
-    const jitJti = `jit_${randomHex(6)}`;
-    const signed = await fallbackSignJwt({
-      ...p,
-      iss: 'https://pam.0trust.dev',
-      scope: 'admin:temp',
-      token_type: 'jit_elevated',
-      jti: jitJti,
-      elevated_from_jti: p.jti,
-      iat: nowSec,
-      exp: nowSec + 900
-    });
-    if (dir && !dir.active_jtis.includes(jitJti)) dir.active_jtis.push(jitJti);
     return {
-      status: 200,
+      status: 410,
       data: {
-        status: 'JIT_GRANTED',
-        policy: 'IAM-JIT-15M',
-        justification: body.justification || 'Emergency production payment audit',
-        expires_in: 900,
-        jit_jwt: signed.token,
-        decoded_claims: { header: signed.header, payload: signed.payload },
-        scim_record: dir
+        error: 'ENDPOINT_RETIRED',
+        message:
+          'Legacy 1-step JIT elevation is retired. Use POST /api/workforce-journey/jit-submit and POST /api/workforce-journey/jit-decision.'
       }
     };
   }

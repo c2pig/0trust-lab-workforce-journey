@@ -100,6 +100,23 @@ export async function onRequestGet(context: {
 
   const nowSec = Math.floor(Date.now() / 1000);
   const iss = typeof claims.iss === 'string' ? claims.iss : '';
+  const tenantId = context.env.ENTRA_EXT_TENANT_ID?.trim();
+  const configuredAuthority = context.env.ENTRA_EXT_AUTHORITY?.trim();
+  const normalizedBase = baseAuthority.replace(/\/+$/, '');
+  const allowedIssuers = new Set<string>([
+    `${normalizedBase}/v2.0`,
+    normalizedBase
+  ]);
+  if (configuredAuthority) {
+    allowedIssuers.add(configuredAuthority.replace(/\/+$/, ''));
+  }
+  if (tenantId) {
+    allowedIssuers.add(`https://login.microsoftonline.com/${tenantId}/v2.0`);
+    allowedIssuers.add(`https://${tenantId}.ciamlogin.com/${tenantId}/v2.0`);
+  }
+  const normalizedIss = iss.trim().replace(/\/+$/, '');
+  const issValid = normalizedIss.startsWith('https://') && allowedIssuers.has(normalizedIss);
+
   const aud = claims.aud;
   const audMatches =
     aud === context.env.ENTRA_EXT_CLIENT_ID ||
@@ -107,7 +124,7 @@ export async function onRequestGet(context: {
   const expValid = typeof claims.exp === 'number' && Number.isFinite(claims.exp) && claims.exp > nowSec;
   const nonceValid = !expectedNonce || claims.nonce === expectedNonce;
 
-  if (!iss.startsWith('https://') || !audMatches || !expValid || !nonceValid) {
+  if (!issValid || !audMatches || !expValid || !nonceValid) {
     return Response.redirect(
       `${origin}/workforce-journey?entra_error=INVALID_ID_TOKEN_CLAIMS`,
       302
