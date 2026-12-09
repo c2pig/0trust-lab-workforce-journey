@@ -44,6 +44,8 @@ module "cloud_run_lab" {
   deployer_service_account_email = var.deployer_service_account_email
 
   plain_env_vars = merge(
+    # Public host of the hidden legacy-lab address; builds the Entra login redirect and callback origin.
+    { ALLOWED_FORWARDED_HOSTS = "old-lab.0trust.dev" },
     var.pam_api_url != "" ? { PAM_API_URL = var.pam_api_url } : {},
     var.otlp_endpoint != "" ? { OTLP_ENDPOINT = var.otlp_endpoint } : {},
     var.enable_entra_ciam ? {
