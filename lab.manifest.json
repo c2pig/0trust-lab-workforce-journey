@@ -6,7 +6,7 @@
   "repo": "c2pig/0trust-lab-workforce-journey",
   "routePath": "/workforce-journey",
   "apiPrefix": "/api/workforce-journey",
-  "standaloneUrl": "https://lab.0trust.dev/workforce-journey",
+  "standaloneUrl": "https://old-lab.0trust.dev/workforce-journey",
   "localDevPort": 5174,
   "archetype": "A",
   "seats": [
