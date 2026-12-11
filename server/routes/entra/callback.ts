@@ -90,6 +90,8 @@ export async function onRequestGet(context: {
   }
 
   const tokenData = (await tokenRes.json()) as { id_token?: string };
+  // OIDC Core 3.1.3.7 allows skipping asymmetric JWKS signature verification when the ID token is received
+  // directly from the IdP token endpoint over TLS with client authentication/PKCE; iss, aud, exp, and nonce are checked below.
   const claims = tokenData.id_token ? decodeJwtPayload(tokenData.id_token) : null;
   if (!claims) {
     return Response.redirect(

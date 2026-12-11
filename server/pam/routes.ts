@@ -187,13 +187,26 @@ export async function onPamRevokePost(context: {
   return jsonResponse(result.data, result.status);
 }
 
+async function constantTimeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [ha, hb] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(a)),
+    crypto.subtle.digest('SHA-256', enc.encode(b))
+  ]);
+  const ua = new Uint8Array(ha);
+  const ub = new Uint8Array(hb);
+  let diff = 0;
+  for (let i = 0; i < ua.length; i++) diff |= ua[i]! ^ ub[i]!;
+  return diff === 0 && a.length === b.length;
+}
+
 export async function onPamCronExpireGet(context: {
   request: Request;
   env: WorkforceJourneyEnv;
 }): Promise<Response> {
   const secret = context.env.CRON_SECRET || (typeof process !== 'undefined' ? process.env.CRON_SECRET : undefined);
   const authHeader = context.request.headers.get('authorization') || '';
-  if (!secret || authHeader !== `Bearer ${secret}`) {
+  if (!secret || !(await constantTimeEqual(authHeader, `Bearer ${secret}`))) {
     return jsonResponse({ error: 'Unauthorized' }, 401);
   }
 

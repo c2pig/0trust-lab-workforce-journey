@@ -215,7 +215,8 @@ export async function onRequestPost(context: {
       context.env.ENVIRONMENT
     );
 
-    // Mint Seat 2 Approver JWT (Marcus Chen, Audit Approver) without overwriting requester SCIM record
+    // Mint Seat 2 Approver JWT (Marcus Chen, Audit Approver) without overwriting requester SCIM record.
+    // By design: single visitor drives two seats for Separation of Duties behind Access & LabLeaseGuard.
     const approverPersona = PERSONAS['marcus-chen'];
     const approverPayload: WorkforceJourneyJwtPayload = {
       iss: idp.mode === 'entra-external-id' ? 'https://ciam.0trust.dev' : 'https://iam.0trust.dev',
