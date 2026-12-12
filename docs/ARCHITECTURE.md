@@ -56,7 +56,7 @@ flowchart LR
   - `POST /api/workforce-journey/pam/requests/:id/{approve,deny,revoke}` & `/api/pam/requests/:id/{approve,deny,revoke}`
   - `GET /api/workforce-journey/pam/cron/expire` & `/api/pam/cron/expire`
 - **API Security Controls**:
-  - `workforceJourneyCrypto.ts` fails closed in `ENVIRONMENT=production` if `LAB1_JWT_SECRET` is missing or `< 16` chars, and enforces `header.alg === 'HS256'` plus `payload.exp` expiration.
+  - `workforceJourneyCrypto.ts` derives its HS256 key with Cloud KMS (`key-wj-jwt-mac`, `macSign`, pinned version in `GCP_KMS_MAC_KEY_VERSION`, no stored secret), falling back to `LAB1_JWT_SECRET` (fails closed in `ENVIRONMENT=production` if it is missing or `< 16` chars) only when KMS is not configured, and enforces `header.alg === 'HS256'` plus `payload.exp` expiration.
   - `jit-decision.ts` and `/pam/requests/:id/approve` require a signed `Authorization: Bearer <approver_jwt>` with `Audit Approver` role and enforce self-approval prevention.
   - `logout.ts` requires a valid signed `Authorization: Bearer <jwt>` matching `sessionId`, verifies any body tokens, revokes active PAM requests, and clears `lab1_entra_ticket`.
   - All POST routes enforce a 64 KB JSON request body size cap (`413 PAYLOAD_TOO_LARGE`).
