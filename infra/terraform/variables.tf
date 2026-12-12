@@ -84,12 +84,6 @@ variable "otlp_endpoint" {
   description = "Optional OpenTelemetry OTLP HTTP collector endpoint."
 }
 
-variable "lab1_jwt_secret_id" {
-  type        = string
-  default     = "lab1-jwt-secret"
-  description = "GCP Secret Manager secret ID for LAB1_JWT_SECRET."
-}
-
 variable "pam_api_token_secret_id" {
   type        = string
   default     = "lab1-pam-api-token"

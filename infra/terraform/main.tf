@@ -30,8 +30,8 @@ module "cloudflare_pages_lab" {
   secret_env_vars = {}
 }
 
-# HMAC key: the runtime derives its session JWT signing key with macSign (pinned version), so lab1-jwt-secret is no
-# longer needed. Key material never leaves KMS. Rings and keys cannot be deleted from GCP once created.
+# HMAC key: the runtime derives its session JWT signing key with macSign (pinned version), so no JWT secret is
+# needed. Key material never leaves KMS. Rings and keys cannot be deleted from GCP once created.
 resource "google_kms_key_ring" "workforce_journey" {
   project  = var.gcp_project_id
   name     = "kr-workforce-journey"
@@ -89,7 +89,6 @@ module "cloud_run_lab" {
   )
 
   secret_env_vars = merge(
-    var.lab1_jwt_secret_id != "" ? { LAB1_JWT_SECRET = var.lab1_jwt_secret_id } : {},
     var.pam_api_token_secret_id != "" ? { PAM_API_TOKEN = var.pam_api_token_secret_id } : {},
     var.enable_entra_ciam && var.entra_ext_client_secret_id != "" ? {
       ENTRA_EXT_CLIENT_SECRET = var.entra_ext_client_secret_id
