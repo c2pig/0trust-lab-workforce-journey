@@ -31,7 +31,7 @@ module "cloudflare_pages_lab" {
 }
 
 # HMAC key: the runtime derives its session JWT signing key with macSign (pinned version), so no JWT secret is
-# longer needed. Key material never leaves KMS. Rings and keys cannot be deleted from GCP once created.
+# needed. Key material never leaves KMS. Rings and keys cannot be deleted from GCP once created.
 resource "google_kms_key_ring" "workforce_journey" {
   project  = var.gcp_project_id
   name     = "kr-workforce-journey"
