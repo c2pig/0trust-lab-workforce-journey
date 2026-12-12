@@ -1,3 +1,5 @@
+import { kmsDerivedJwtSecret } from './kmsMac';
+
 export interface WorkforceJourneyJwtHeader {
   alg: 'HS256';
   typ: 'JWT';
@@ -66,7 +68,8 @@ function encodeJsonBase64Url(obj: unknown): string {
 }
 
 async function importHmacKey(secret?: string, environment?: string): Promise<CryptoKey> {
-  const rawSecret = resolveHmacSecret(secret, environment);
+  // Preferred: a key derived by Cloud KMS (no stored secret). Falls back to LAB1_JWT_SECRET when KMS is not configured.
+  const rawSecret = (await kmsDerivedJwtSecret()) ?? resolveHmacSecret(secret, environment);
   const keyBytes = new TextEncoder().encode(rawSecret);
   return crypto.subtle.importKey(
     'raw',

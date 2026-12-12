@@ -30,6 +30,37 @@ module "cloudflare_pages_lab" {
   secret_env_vars = {}
 }
 
+# HMAC key: the runtime derives its session JWT signing key with macSign (pinned version), so lab1-jwt-secret is no
+# longer needed. Key material never leaves KMS. Rings and keys cannot be deleted from GCP once created.
+resource "google_kms_key_ring" "workforce_journey" {
+  project  = var.gcp_project_id
+  name     = "kr-workforce-journey"
+  location = var.gcp_region
+}
+
+resource "google_kms_crypto_key" "jwt_mac" {
+  name     = "key-wj-jwt-mac"
+  key_ring = google_kms_key_ring.workforce_journey.id
+  purpose  = "MAC"
+
+  version_template {
+    algorithm        = "HMAC_SHA256"
+    protection_level = "SOFTWARE"
+  }
+
+  labels = {
+    managed-by  = "terraform"
+    environment = var.environment
+    lab         = "workforce-journey"
+  }
+}
+
+resource "google_kms_crypto_key_iam_member" "runtime_jwt_mac" {
+  crypto_key_id = google_kms_crypto_key.jwt_mac.id
+  role          = "roles/cloudkms.signerVerifier"
+  member        = "serviceAccount:${module.cloud_run_lab.service_account_email}"
+}
+
 # Cloud Run API backend + Firestore Native state (min_instance_count = 0, $0 idle cost).
 module "cloud_run_lab" {
   source = "git::https://github.com/c2pig/managed-infrastructure.git//modules/cloud-run-lab?ref=v1.1.0"
@@ -46,6 +77,7 @@ module "cloud_run_lab" {
   plain_env_vars = merge(
     # Public host of the hidden legacy-lab address; builds the Entra login redirect and callback origin.
     { ALLOWED_FORWARDED_HOSTS = "old-lab.0trust.dev" },
+    { GCP_KMS_MAC_KEY_VERSION = "${google_kms_crypto_key.jwt_mac.id}/cryptoKeyVersions/1" },
     var.pam_api_url != "" ? { PAM_API_URL = var.pam_api_url } : {},
     var.otlp_endpoint != "" ? { OTLP_ENDPOINT = var.otlp_endpoint } : {},
     var.enable_entra_ciam ? {
